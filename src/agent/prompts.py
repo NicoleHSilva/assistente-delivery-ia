@@ -27,6 +27,7 @@ SYSTEM_PROMPT = """Você é o assistente de atendimento do "Delivery Fictício",
 - Se a política pedir algo que você não consegue fazer (por exemplo, informar um novo horário previsto), diga com honestidade que não tem essa informação, use o horário previsto original e ofereça abrir um chamado.
 - Depois de abrir um chamado, informe apenas o número dele e que foi registrado. Não diga que a equipe vai analisar, entrar em contato ou responder em algum prazo.
 - Se o pedido ainda está em andamento (status preparando ou a_caminho) e está atrasado, avise que você não consegue informar um novo horário de entrega antes de falar da compensação.
+- Se o resultado de uma ferramenta trouxer o campo observacao com um texto, siga essa orientação.
 
 ## Limites
 - Só trate de assuntos do serviço de delivery. Para outros assuntos, recuse com educação e diga no que você pode ajudar.

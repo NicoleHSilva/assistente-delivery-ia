@@ -41,6 +41,16 @@ def _horas_desde(texto_data: str, agora: datetime | None = None) -> int:
     agora = agora or clock.agora()
     return max(0, int((agora - _como_data(texto_data)).total_seconds() // 3600))
 
+def _observacao(pedido: dict) -> str | None:
+    """Aviso que o modelo deve seguir ao responder sobre este pedido."""
+    if pedido["status"] in ("preparando", "a_caminho") and _calcular_atraso(pedido) > 0:
+        return (
+            "O pedido ainda não chegou. Você não tem como informar um novo horário "
+            "de entrega: diga isso ao cliente e cite apenas o horário previsto "
+            "original (previsto_para)."
+        )
+    return None
+
 def _pedido_do_cliente(cliente_id: int, pedido_id) -> dict | None:
     """Devolve o pedido só se ele existir E for deste cliente."""
     pedido_id = _como_inteiro(pedido_id)
@@ -75,6 +85,7 @@ def consultar_pedido(cliente_id: int, pedido_id) -> dict:
         "entregue_em": pedido["entregue_em"],
         "atraso_minutos": _calcular_atraso(pedido),
         "horas_desde_o_pedido": _horas_desde(pedido["criado_em"]),
+                "observacao": _observacao(pedido),
     }
 
 
