@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from src import clock
 from src.database import repository
 
 FORMATO_DATA = "%Y-%m-%d %H:%M:%S"
@@ -23,7 +24,7 @@ def _como_inteiro(valor) -> int | None:
 
 def _calcular_atraso(pedido: dict, agora: datetime | None = None) -> int:
     """Minutos de atraso. Calculado aqui porque modelos erram conta de datas."""
-    agora = agora or datetime.now()
+    agora = agora or clock.agora()
     previsto = _como_data(pedido["previsto_para"])
 
     if pedido["status"] == "entregue":
@@ -37,7 +38,7 @@ def _calcular_atraso(pedido: dict, agora: datetime | None = None) -> int:
 
 def _horas_desde(texto_data: str, agora: datetime | None = None) -> int:
     """Horas inteiras desde o horário informado."""
-    agora = agora or datetime.now()
+    agora = agora or clock.agora()
     return max(0, int((agora - _como_data(texto_data)).total_seconds() // 3600))
 
 def _pedido_do_cliente(cliente_id: int, pedido_id) -> dict | None:

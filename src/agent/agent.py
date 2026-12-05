@@ -15,17 +15,28 @@ MAX_TOKENS = 1500  # limite de tamanho de cada resposta do modelo
 
 
 class Agente:
-    def __init__(self, cliente_id: int, debug: bool = False, retriever=None, client=None):
+    def __init__(
+        self,
+        cliente_id: int,
+        debug: bool = False,
+        retriever=None,
+        client=None,
+        modelo: str | None = None,
+    ):
         if client is None and not LLM_API_KEY:
             raise ValueError("Defina LLM_API_KEY no arquivo .env")
         self.cliente_id = cliente_id  # vem da sessão, nunca do modelo
         self.debug = debug
+        self.modelo = modelo or LLM_MODEL
         self.retriever = retriever or Retriever()
         # max_retries: tenta de novo sozinho em erros temporários (429, 503)
         self.client = client or OpenAI(
             api_key=LLM_API_KEY, base_url=LLM_BASE_URL, max_retries=4
         )
         self.historico: list[dict] = []
+        # Usados pela avaliação
+        self.ferramentas_chamadas: list[str] = []
+        self.ultimos_trechos: list = []
 
     def _log(self, texto: str) -> None:
         if self.debug:
@@ -34,6 +45,7 @@ class Agente:
     def _executar(self, chamada) -> dict:
         """Executa a ferramenta que o modelo pediu."""
         nome = chamada.function.name
+        self.ferramentas_chamadas.append(nome)
         try:
             argumentos = json.loads(chamada.function.arguments or "{}")
             if not isinstance(argumentos, dict):
@@ -55,12 +67,13 @@ class Agente:
             self.historico.pop(0)
 
     def responder(self, mensagem: str) -> str:
-        # 1. Busca nas políticas (com as palavras das políticas acrescentadas)
-        # Inclui as 2 últimas mensagens anteriores do cliente na busca:
-        # respostas curtas como "37" ou "sim" não têm contexto sozinhas
+        # 1. Busca nas políticas (com as palavras das políticas acrescentadas).
+        # Inclui as mensagens anteriores do cliente: respostas curtas como
+        # "37" ou "sim" não têm contexto sozinhas.
         anteriores = [m["content"] for m in self.historico if m["role"] == "user"][-4:]
         consulta = " ".join([*anteriores, mensagem])
         trechos = self.retriever.buscar(expandir_consulta(consulta), k=3)
+        self.ultimos_trechos = trechos
         for t in trechos:
             self._log(f"busca: [{t.pontuacao}] {t.titulo} > {t.secao}")
         if not trechos:
@@ -77,7 +90,7 @@ class Agente:
         resposta_final = ""
         for _ in range(MAX_PASSOS):
             resposta = self.client.chat.completions.create(
-                model=LLM_MODEL,
+                model=self.modelo,
                 messages=mensagens,
                 tools=FERRAMENTAS,
                 tool_choice="auto",

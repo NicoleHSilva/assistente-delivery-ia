@@ -9,6 +9,7 @@ SINONIMOS = {
     "devol": "reembolso",  # devolução, devolver
     "dinhe": "reembolso",  # dinheiro de volta
     "estor": "reembolso",  # estorno
+    "cupom": "cupons",  # o stemmer não junta "cupom" com "cupons"
     "frio": "qualidade",
     "fria": "qualidade",
 }

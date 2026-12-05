@@ -10,7 +10,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # qualquer variável antiga que já esteja no terminal
 load_dotenv(BASE_DIR / ".env", override=True)
 
-DB_PATH = BASE_DIR / "data" / "delivery.db"
+DB_PATH = Path(os.getenv("DELIVERY_DB", BASE_DIR / "data" / "delivery.db"))
 
 LLM_API_KEY = os.getenv("LLM_API_KEY")
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
