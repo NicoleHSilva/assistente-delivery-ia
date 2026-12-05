@@ -46,7 +46,7 @@ def _observacao(pedido: dict) -> str | None:
     if pedido["status"] in ("preparando", "a_caminho") and _calcular_atraso(pedido) > 0:
         return (
             "O pedido ainda não chegou. Você não tem como informar um novo horário "
-            "de entrega: diga isso ao cliente e cite apenas o horário previsto "
+            "de entrega: diga claramente ao cliente, logo no começo da resposta, que você não consegue informar um novo horário, e cite apenas o horário previsto "
             "original (previsto_para)."
         )
     return None
