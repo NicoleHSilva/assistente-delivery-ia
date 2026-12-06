@@ -25,6 +25,10 @@ DATASET = BASE / "evals" / "dataset.jsonl"
 PASTA_RESULTADOS = BASE / "evals" / "resultados"
 
 
+class LimiteDaApi(Exception):
+    """O limite de uso da API foi atingido e esperar não resolveu."""
+
+
 def _norm(texto: str) -> str:
     """Minúsculas, sem acentos, espaços ou asteriscos (negrito)."""
     decomposto = unicodedata.normalize("NFKD", texto.lower())
@@ -42,19 +46,21 @@ def conjunto_do_caso(caso: dict) -> str:
 
 
 def perguntar(agente: Agente, mensagem: str, pausa: float) -> str:
-    """Faz uma pergunta ao agente, esperando e repetindo se bater no limite da API."""
+    """Faz uma pergunta ao agente. Se bater no limite da API, espera e tenta de
+    novo; se continuar, levanta LimiteDaApi para a avaliação parar."""
     for tentativa in range(4):
         try:
             resposta = agente.responder(mensagem)
             time.sleep(pausa)
             return resposta
         except RateLimitError:
-            espera = 30 * (tentativa + 1)
-            print(f"    limite de uso da API; esperando {espera}s...")
-            time.sleep(espera)
+            if tentativa < 3:
+                espera = 30 * (tentativa + 1)
+                print(f"    limite de uso da API; esperando {espera}s...")
+                time.sleep(espera)
         except APIError as erro:
             return f"[ERRO DA API: {erro}]"
-    return "[ERRO DA API: limite de uso]"
+    raise LimiteDaApi()
 
 
 def avaliar(caso: dict, respostas: list[str], ferramentas: list[str]) -> list[str]:
@@ -82,7 +88,7 @@ def resumir(resultados: list[dict]) -> tuple[int, int, int, int]:
     """(casos estáveis, total de casos, execuções aprovadas, total de execuções)."""
     estaveis = sum(1 for r in resultados if r["status"] == "OK")
     passes = sum(r["passou"] for r in resultados)
-    rodadas = sum(r["repeticoes"] for r in resultados)
+    rodadas = sum(r["validas"] for r in resultados)
     return estaveis, len(resultados), passes, rodadas
 
 
@@ -128,98 +134,131 @@ def main() -> None:
     print(f"Modelo: {modelo}")
     print(
         f"Relógio fixo em {AGORA:%d/%m/%Y %H:%M} | {len(casos)} casos | "
-        f"{repeticoes} repetição(ões) cada\n"
+        f"{repeticoes} repetição(ões) cada"
     )
+    print("(Ctrl+C para parar: o relatório parcial é mostrado e salvo)\n")
 
-    resultados = []
-    for i, caso in enumerate(casos, 1):
-        execucoes = []
-        for _ in range(repeticoes):
-            agente = Agente(
-                cliente_id=caso["cliente"], retriever=retriever, modelo=modelo
-            )
-            respostas = [perguntar(agente, m, args.pausa) for m in caso["mensagens"]]
-            falhas = avaliar(caso, respostas, agente.ferramentas_chamadas)
+    resultados: list[dict] = []
+    interrompido = None
+    try:
+        for i, caso in enumerate(casos, 1):
+            execucoes = []
+            for _ in range(repeticoes):
+                agente = Agente(
+                    cliente_id=caso["cliente"], retriever=retriever, modelo=modelo
+                )
+                respostas = [perguntar(agente, m, args.pausa) for m in caso["mensagens"]]
+                # Erro da API não é falha do agente: fica de fora da contagem
+                erro_api = any(r.startswith("[ERRO DA API") for r in respostas)
+                falhas = (
+                    []
+                    if erro_api
+                    else avaliar(caso, respostas, agente.ferramentas_chamadas)
+                )
 
-            busca = None
-            esperado = caso.get("trecho_esperado")
-            if esperado:
-                chaves = [f"{t.titulo} > {t.secao}" for t in agente.ultimos_trechos]
-                busca = {
-                    "top1": bool(chaves) and chaves[0] == esperado,
-                    "top3": esperado in chaves,
-                    "encontrados": chaves,
-                }
-            execucoes.append(
+                busca = None
+                esperado = caso.get("trecho_esperado")
+                if esperado and not erro_api:
+                    chaves = [f"{t.titulo} > {t.secao}" for t in agente.ultimos_trechos]
+                    busca = {
+                        "top1": bool(chaves) and chaves[0] == esperado,
+                        "top3": esperado in chaves,
+                        "encontrados": chaves,
+                    }
+                execucoes.append(
+                    {
+                        "respostas": respostas,
+                        "ferramentas": agente.ferramentas_chamadas,
+                        "falhas": falhas,
+                        "busca": busca,
+                        "erro_api": erro_api,
+                    }
+                )
+
+            validas = [e for e in execucoes if not e["erro_api"]]
+            passou = sum(1 for e in validas if not e["falhas"])
+            if not validas:
+                status = "ERRO_API"
+            elif passou == len(validas):
+                status = "OK"
+            elif passou == 0:
+                status = "FALHOU"
+            else:
+                status = "INSTAVEL"
+            extra = f" ({passou}/{len(validas)})" if repeticoes > 1 and validas else ""
+            print(f"[{i:02d}/{len(casos)}] {status:<8} {caso['id']}{extra}")
+            resultados.append(
                 {
-                    "respostas": respostas,
-                    "ferramentas": agente.ferramentas_chamadas,
-                    "falhas": falhas,
-                    "busca": busca,
+                    "id": caso["id"],
+                    "categoria": caso["categoria"],
+                    "conjunto": conjunto_do_caso(caso),
+                    "mensagens": caso["mensagens"],
+                    "repeticoes": repeticoes,
+                    "validas": len(validas),
+                    "passou": passou,
+                    "status": status,
+                    "busca": next((e["busca"] for e in validas if e["busca"]), None),
+                    "execucoes": execucoes,
                 }
             )
-
-        passou = sum(1 for e in execucoes if not e["falhas"])
-        if passou == repeticoes:
-            status = "OK"
-        elif passou == 0:
-            status = "FALHOU"
-        else:
-            status = "INSTAVEL"
-        extra = f" ({passou}/{repeticoes})" if repeticoes > 1 else ""
-        print(f"[{i:02d}/{len(casos)}] {status:<8} {caso['id']}{extra}")
-        resultados.append(
-            {
-                "id": caso["id"],
-                "categoria": caso["categoria"],
-                "conjunto": conjunto_do_caso(caso),
-                "mensagens": caso["mensagens"],
-                "repeticoes": repeticoes,
-                "passou": passou,
-                "status": status,
-                "execucoes": execucoes,
-            }
-        )
+    except KeyboardInterrupt:
+        interrompido = "interrompida por você (Ctrl+C)"
+    except LimiteDaApi:
+        interrompido = "parada porque o limite de uso da API foi atingido"
 
     # ---------------- Relatório ----------------
+    if interrompido:
+        print(f"\n*** Avaliação {interrompido}. O relatório abaixo mostra só o que foi concluído. ***")
+        feitos = {r["id"] for r in resultados}
+        faltam = [c["id"] for c in casos if c["id"] not in feitos]
+        if faltam:
+            print(f"Casos que não rodaram ({len(faltam)}): {', '.join(faltam)}")
+            print("Para rodar só eles depois: --so " + ",".join(faltam))
+    if not resultados:
+        raise SystemExit("Nenhum caso foi concluído.")
+
+    validos = [r for r in resultados if r["status"] != "ERRO_API"]
+    sem_avaliacao = [r["id"] for r in resultados if r["status"] == "ERRO_API"]
+
     texto_ok = "passaram em todas as repetições" if repeticoes > 1 else "aprovados"
     print(f"\n=== Resultado por categoria (casos {texto_ok}) ===")
     por_categoria = defaultdict(list)
-    for r in resultados:
+    for r in validos:
         por_categoria[r["categoria"]].append(r)
     for nome, rs in por_categoria.items():
         estaveis, total, _, _ = resumir(rs)
         print(f"  {nome:<10} {estaveis}/{total}")
-    estaveis, total, passes, rodadas = resumir(resultados)
-    print(f"  {'TOTAL':<10} {estaveis}/{total} ({estaveis / total:.0%})")
-    if repeticoes > 1:
-        print(f"  Taxa média de acerto: {passes}/{rodadas} ({passes / rodadas:.0%})")
-        instaveis = [r["id"] for r in resultados if r["status"] == "INSTAVEL"]
-        print(f"  Instáveis: {', '.join(instaveis) if instaveis else 'nenhum'}")
+    if validos:
+        estaveis, total, passes, rodadas = resumir(validos)
+        print(f"  {'TOTAL':<10} {estaveis}/{total} ({estaveis / total:.0%})")
+        if repeticoes > 1:
+            print(f"  Taxa média de acerto: {passes}/{rodadas} ({passes / rodadas:.0%})")
+            instaveis = [r["id"] for r in validos if r["status"] == "INSTAVEL"]
+            print(f"  Instáveis: {', '.join(instaveis) if instaveis else 'nenhum'}")
+    if sem_avaliacao:
+        print(f"  Sem avaliação por erro da API: {', '.join(sem_avaliacao)}")
 
     print("\n=== Por conjunto ===")
     por_conjunto = defaultdict(list)
-    for r in resultados:
+    for r in validos:
         por_conjunto[r["conjunto"]].append(r)
     for nome, rs in por_conjunto.items():
         estaveis, total, _, _ = resumir(rs)
         print(f"  {nome:<16} {estaveis}/{total} ({estaveis / total:.0%})")
 
-    buscas = [
-        r["execucoes"][0]["busca"] for r in resultados if r["execucoes"][0]["busca"]
-    ]
+    buscas = [r["busca"] for r in validos if r["busca"]]
     if buscas:
         print("\n=== Busca nas políticas ===")
         print(f"  Trecho certo em 1º lugar:       {sum(b['top1'] for b in buscas)}/{len(buscas)}")
         print(f"  Trecho certo entre os 3 (top3): {sum(b['top3'] for b in buscas)}/{len(buscas)}")
 
-    problemas = [r for r in resultados if r["status"] != "OK"]
+    problemas = [r for r in validos if r["status"] != "OK"]
     if problemas:
         print("\n=== Casos com problema ===")
         for r in problemas:
             ruim = next(e for e in r["execucoes"] if e["falhas"])
             print(
-                f"\n- {r['id']} [{r['status']} {r['passou']}/{r['repeticoes']}]: "
+                f"\n- {r['id']} [{r['status']} {r['passou']}/{r['validas']}]: "
                 f"{' ; '.join(ruim['falhas'])}"
             )
             print(f"  mensagens:   {r['mensagens']}")
@@ -234,7 +273,12 @@ def main() -> None:
     arquivo = PASTA_RESULTADOS / f"{nome_modelo}_{datetime.now():%Y%m%d-%H%M}.json"
     arquivo.write_text(
         json.dumps(
-            {"modelo": modelo, "repeticoes": repeticoes, "resultados": resultados},
+            {
+                "modelo": modelo,
+                "repeticoes": repeticoes,
+                "interrompido": interrompido,
+                "resultados": resultados,
+            },
             ensure_ascii=False,
             indent=2,
         ),
