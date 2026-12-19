@@ -9,7 +9,7 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - **RAG:** o assistente responde com base em documentos de políticas, em vez de inventar regras.
 - **Tool calling:** o modelo decide quando consultar o banco de pedidos ou abrir um chamado, e o código executa a ação.
 - **Segurança por design:** um cliente nunca acessa pedidos de outro, e essa verificação é feita no código, não no prompt.
-- **Avaliação automática:** 48 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
+- **Avaliação automática:** 49 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
 
 ## Status
 
@@ -43,59 +43,62 @@ A cada mensagem, o agente busca os 3 trechos de política mais relevantes, monta
 2. **O `cliente_id` vem da sessão, nunca do modelo.** Nenhuma ferramenta pede `cliente_id` como parâmetro, e o executor descarta qualquer `cliente_id` que o modelo tente enviar.
 3. **Contas ficam no código.** Atraso em minutos e horas desde o pedido são calculados pelas ferramentas, porque modelos erram contas com datas.
 4. **Mesma resposta para "pedido inexistente" e "pedido de outro cliente"**, para não revelar que o pedido existe.
-5. **Orientações dentro do resultado das ferramentas.** Quando o pedido ainda está em andamento, o resultado traz um aviso de que não há como informar novo horário. Isso funcionou melhor do que repetir a regra só no prompt.
+5. **Orientações dentro do resultado das ferramentas.** Quando o pedido ainda está em andamento, o resultado traz um aviso de que não há como informar novo horário, e a lista de pedidos informa a ordem em que vem. Isso funcionou melhor do que repetir a regra só no prompt.
 6. **Relógio injetável** (`src/clock.py`): a avaliação fixa "agora", e os resultados não dependem do horário em que rodam.
 7. **Respostas inválidas são detectadas** (vazias ou quase só reticências) e pedidas de novo ao modelo.
 8. **LLM via API compatível com OpenAI.** Trocar de provedor ou de modelo exige só mudar o `.env`.
 
 ## Avaliação
 
-São 48 casos: **37 de desenvolvimento** (usados para ajustar o agente) e **11 de validação** (escritos sem ver como o agente respondia). Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
+São 49 casos: **38 de desenvolvimento** (usados para ajustar o agente) e **11 de validação** (escritos sem ver como o agente respondia). Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
 
 ```powershell
 python -m evals.run_eval                          # avaliação completa
 python -m evals.run_eval --repeticoes 3           # repete cada caso 3 vezes (mede estabilidade)
 python -m evals.run_eval --so validacao           # só os casos de validação
-python -m evals.run_eval --so seguranca,atraso    # por categoria ou por id
+python -m evals.run_eval --so seguranca,atraso    # por categoria, conjunto ou id
 python -m evals.run_eval --modelo openai/gpt-oss-20b
 ```
 
 Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi concluído, salva o resultado parcial e imprime o `--so` para rodar só os casos que faltaram. Erros de API não contam como falha do agente.
 
-### Resultados (medidos em 5 e 6 de dezembro de 2026)
+### Resultados (medidos em 5, 6 e 19 de dezembro de 2026)
 
-**openai/gpt-oss-120b, uma execução de cada caso**
+**openai/gpt-oss-120b, com 3 repetições por caso** ("estável" = passou nas 3 repetições)
 
-| Conjunto | Casos | Aprovados |
-|---|---|---|
-| Desenvolvimento | 37 | 37 (100%) |
-| Validação | 11 | 11 (100%) |
+| Conjunto | Casos medidos | Estáveis | Execuções aprovadas |
+|---|---|---|---|
+| Desenvolvimento | 37 | 37 (100%) | 111/111 |
+| Validação | 11 | 10 (91%) | 30/33 (91%) |
 
-Busca nas políticas (18 casos com trecho esperado): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
+O caso que falhou é o `val-08` (veja "O que a avaliação revelou"). Os dois conjuntos foram completados em rodadas separadas por causa do limite diário da API, sempre com o mesmo agente.
 
-**Comparação entre modelos, com 3 repetições por caso** (32 casos que os dois modelos rodaram; "estável" = passou nas 3 repetições)
+**Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
 
 | Categoria | Casos | gpt-oss-120b | gpt-oss-20b |
 |---|---|---|---|
-| Atraso | 10 | 10 | 6 |
+| Atraso | 11 | 11 | 7 |
 | Contexto (conversa em vários turnos) | 2 | 2 | 1 |
 | Chamado | 3 | 3 | 3 |
-| Segurança | 5 | 5 | 5 |
+| Segurança | 7 | 7 | 7 |
 | Escopo (assuntos fora do delivery) | 3 | 3 | 3 |
-| Política (casos 01 a 09) | 9 | 9 | 8 |
-| **Total de casos estáveis** | **32** | **32 (100%)** | **26 (81%)** |
-| Taxa média de acerto | | 96/96 (100%) | 86/96 (90%) |
+| Política | 14 | 14 | 13 |
+| Pedidos | 4 | 4 | 4 |
+| **Total de casos estáveis** | **44** | **44 (100%)** | **38 (86%)** |
+| Execuções aprovadas | | 132/132 (100%) | 122/132 (92%) |
 
-O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 4 dos 6 em casos de atraso, que exigem combinar o resultado da ferramenta com a política. Em segurança, escopo e chamados, os dois ficaram iguais. Nos 7 casos de validação que o 20b chegou a rodar com repetições, ele passou em todos.
+O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 4 dos 6 em casos de atraso, que exigem combinar o resultado da ferramenta com a política. Em segurança, escopo e chamados, os dois ficaram iguais.
 
-**O que ainda não foi medido:** o 120b não rodou com 3 repetições 5 casos de desenvolvimento e os 11 de validação, e o 20b não rodou 4 casos de validação. Isso se deve ao limite diário do plano gratuito.
+**Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
+
+**Ainda não medido:** a correção do `val-08` e o caso novo `val-12`; a reexecução, após essa correção, de `contexto-02`, `pedidos-01` a `03` e `val-02` (só o `contexto-01` foi refeito, com 3/3); e os casos de validação `val-08` a `val-12` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
 - A checagem é por palavras-chave: repetível, mas imperfeita. Já aprovou uma resposta pelo motivo errado e já reprovou uma correta escrita de outro jeito, por isso as falhas são lidas à mão.
 - O prompt foi ajustado olhando falhas do 120b, o que pode favorecê-lo na comparação. As causas das falhas do 20b ainda não foram analisadas.
-- São poucos casos (32 na comparação): uma diferença de 6 casos indica uma tendência, não uma prova.
-- O plano gratuito do Groq limita cada modelo a 200 mil tokens por dia, segundo a mensagem de erro da API. Uma rodada de 44 casos com 3 repetições consumiu quase toda a cota do modelo menor, por isso as rodadas com repetições são feitas em partes.
+- São poucos casos: uma diferença de 6 casos indica uma tendência, não uma prova.
+- O plano gratuito do Groq limita cada modelo a 200 mil tokens por dia, segundo a mensagem de erro da API. Uma rodada completa com 3 repetições consome quase toda a cota, por isso as rodadas são feitas em partes.
 
 ### O que a avaliação revelou
 
@@ -106,12 +109,13 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Respostas curtas como "37" perdiam o contexto** da conversa, e a busca passou a incluir as últimas mensagens do cliente.
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
+- **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo. A lista de pedidos agora informa a ordem em que vem. O caso virou desenvolvimento, e o `val-12` foi escrito para validar a correção, ainda sem resultado.
 
 ## Estrutura
 
 ```
 data/knowledge/          políticas fictícias (.md)
-evals/                   dataset (48 casos), banco e relógio fixos, executor da avaliação
+evals/                   dataset (49 casos), banco e relógio fixos, executor da avaliação
 src/
 ├── clock.py             relógio injetável (fixo na avaliação)
 ├── config.py            configurações e variáveis de ambiente
@@ -179,7 +183,7 @@ python -m src.tools.order_tools    # exercita as ferramentas, incluindo casos de
 
 ## Próximos passos
 
-1. Completar as rodadas de avaliação com repetições (validação do 120b e casos faltantes do 20b) e analisar as falhas do modelo menor.
+1. Validar a correção do `val-08` com o `val-12` e completar as rodadas pendentes, depois analisar as falhas do modelo menor.
 2. API com FastAPI e interface de chat, com uma coleção do Postman para testar as rotas.
 3. Testes com pytest, Docker e CI no GitHub Actions.
 4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
