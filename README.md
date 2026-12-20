@@ -2,7 +2,7 @@
 
 Projeto de portfólio: um assistente de atendimento ao cliente para um serviço de delivery **fictício**. Ele responde dúvidas com base nas políticas da empresa (RAG) e consulta pedidos por meio de ferramentas (*tool calling*), com foco em respostas confiáveis, segurança dos dados do cliente e **qualidade medida por uma avaliação automática**.
 
-> **Status: em desenvolvimento.** O agente e a avaliação funcionam; a API e a interface de chat ainda não existem.
+> **Status: em desenvolvimento.** O agente, a avaliação, a API e a interface de chat funcionam; faltam testes automatizados (pytest), Docker e CI.
 
 ## O que o projeto demonstra
 
@@ -20,14 +20,15 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - [x] Agente (loop de tool calling com RAG)
 - [x] Guardrails (escopo, recusas, "não sei", proteção contra respostas inválidas)
 - [x] Avaliação automática (dataset, repetições, comparação de modelos)
-- [ ] API (FastAPI) e interface de chat
+- [x] API (FastAPI) e interface de chat
 - [ ] Testes automatizados (pytest), Docker e CI
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    C[Cliente] --> A[Agente]
+    C[Navegador ou Postman] --> P[API FastAPI]
+    P -->|sessão fixa do cliente| A[Agente]
     A -->|pergunta + contexto| R[Busca BM25]
     R --> K[(Políticas em .md)]
     A -->|tool calling| T[Ferramentas]
@@ -47,6 +48,7 @@ A cada mensagem, o agente busca os 3 trechos de política mais relevantes, monta
 6. **Relógio injetável** (`src/clock.py`): a avaliação fixa "agora", e os resultados não dependem do horário em que rodam.
 7. **Respostas inválidas são detectadas** (vazias ou quase só reticências) e pedidas de novo ao modelo.
 8. **LLM via API compatível com OpenAI.** Trocar de provedor ou de modelo exige só mudar o `.env`.
+9. **A sessão da API fixa o cliente.** O `cliente_id` é escolhido ao criar a sessão e nunca vem no corpo das mensagens: é o mesmo princípio da decisão 2, aplicado à porta de entrada. As conversas ficam em memória, com limite de 200 sessões e validade de 30 minutos, e cada sessão processa uma mensagem por vez.
 
 ## Avaliação
 
@@ -68,12 +70,14 @@ Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi c
 
 | Conjunto | Casos medidos | Estáveis | Execuções aprovadas |
 |---|---|---|---|
-| Desenvolvimento (os 37 originais) | 37 | 37 (100%) | 111/111 |
-| Validação (`val-01` a `val-07` e `val-09` a `val-11`) | 10 | 10 (100%) | 30/30 |
+| Desenvolvimento (os 37 originais, mais `val-08` e `val-12`) | 39 | 39 (100%) | 117/117 |
+| Validação (`val-01` a `val-07`, `val-09` a `val-11` e `val-13`) | 11 | 11 (100%) | 33/33 |
 
 Essas rodadas foram feitas em partes por causa do limite diário da API e **antes da última mudança no agente** (a lista de pedidos passou a informar o `pedido_mais_recente`). Um caso de validação, o `val-08`, falhou nelas (0/3) e virou caso de desenvolvimento; veja "O que a avaliação revelou".
 
-**Depois da última mudança no agente, com 3 repetições:** os 7 casos que usam a lista de pedidos passaram em todas as repetições (21/21): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02` e o `val-08`, que antes falhava. O `val-12` (desenvolvimento) e o `val-13` (o novo caso de validação, escrito antes da correção) passaram em uma execução cada e ainda não foram medidos com 3 repetições.
+**Depois da última mudança no agente, com 3 repetições:** os 9 casos que usam a lista de pedidos passaram em todas as repetições (27/27): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02`, `val-08` (que antes falhava), `val-12` e `val-13`. O `val-13` foi escrito antes da correção e não foi usado para ajustá-la, então vale como validação independente.
+
+**Regressão com uma execução de cada caso, depois da última mudança:** `atraso-01` a `atraso-06` passaram (6/6). Os outros 35 casos (de `atraso-07` em diante, chamado, segurança, escopo e política) ainda não foram refeitos por causa do limite diário da API.
 
 **Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
 
@@ -93,7 +97,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 
 **Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
 
-**Ainda não medido:** `val-12` e `val-13` com 3 repetições (o `val-13` é o caso que valida a correção); a regressão dos casos que não usam a lista de pedidos (atraso, chamado, segurança, escopo e política) depois da última mudança; e os casos de validação `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
+**Ainda não medido:** a regressão dos 35 casos restantes depois da última mudança no agente; e os casos `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
@@ -112,7 +116,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
 - **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo.
-- **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, o `val-08` passou nas 3 repetições, e o `val-12` e o `val-13` (cliente cujo pedido mais antigo tem o maior número) passaram em uma execução cada. O `val-13`, que é a validação da correção, ainda precisa ser medido com 3 repetições.
+- **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, o `val-08`, o `val-12` e o `val-13` (cliente cujo pedido mais antigo tem o maior número) passaram nas 3 repetições. O `val-13` não foi usado para ajustar nada, então confirma que a correção não era específica dos dois primeiros casos.
 
 ## Estrutura
 
@@ -125,6 +129,7 @@ src/
 ├── hello_llm.py         teste de conexão com o LLM
 ├── listar_modelos.py    lista os modelos disponíveis na API
 ├── agent/               agent.py (loop), prompts.py, guardrails.py
+├── api/                 main.py (endpoints), schemas.py, sessoes.py, static/index.html (chat)
 ├── database/            schema.sql, seed.py, repository.py
 ├── rag/                 retriever.py (BM25), sinonimos.py
 └── tools/               order_tools.py (ferramentas do agente)
@@ -175,6 +180,25 @@ python -m src.rag.retriever        # busca interativa nas políticas
 python -m src.tools.order_tools    # exercita as ferramentas, incluindo casos de segurança
 ```
 
+## API e interface de chat
+
+O agente também roda como serviço. Cada atendimento é uma **sessão** ligada a um cliente: o `cliente_id` é definido uma vez, ao criar a sessão, e as mensagens seguintes usam só o `sessao_id`.
+
+```powershell
+python -m src.database.seed                        # recria o banco fictício
+python -m uvicorn src.api.main:app --port 8000     # sobe a API
+```
+
+- `http://127.0.0.1:8000/` abre a página de chat. Com `/?demo`, mostra uma prévia sem chamar o modelo.
+- `http://127.0.0.1:8000/docs` abre a documentação interativa gerada pelo FastAPI.
+
+| Rota | O que faz | Erros |
+|---|---|---|
+| `POST /sessoes` | Inicia um atendimento para um cliente e devolve o `sessao_id` | 404 cliente inexistente, 422 dados inválidos |
+| `POST /sessoes/{sessao_id}/mensagens` | Envia uma mensagem e devolve a resposta do assistente | 404 sessão inexistente ou expirada, 422 mensagem vazia ou longa demais, 429 limite de uso da API do modelo, 502 falha do modelo |
+| `DELETE /sessoes/{sessao_id}` | Encerra o atendimento e apaga a conversa da memória | 404 sessão inexistente ou expirada |
+| `GET /saude` | Verificação simples de funcionamento | |
+
 ## Limitações conhecidas
 
 - **A busca por palavras não entende sinônimos.** A lista de sinônimos é manual. O trecho certo vem em 1º lugar em 83% dos casos e entre os 3 primeiros em 100%, o suficiente porque o agente lê os 3.
@@ -183,11 +207,13 @@ python -m src.tools.order_tools    # exercita as ferramentas, incluindo casos de
 - **O plano gratuito da API tem limites** (200 mil tokens por dia por modelo) e pode responder com erros temporários (429 ou 503).
 - **Os dados "em andamento" envelhecem** fora da avaliação: o `seed` gera pedidos relativos ao horário em que roda.
 - **Os dados e as políticas são inventados.** Nenhum valor ou regra representa uma empresa real.
+- **O login da API é simulado.** Quem abre a página escolhe o cliente. Em produção, o `cliente_id` viria de um token de autenticação, e a API precisaria de limite de requisições por usuário.
+- **As sessões ficam na memória do servidor** e se perdem quando ele reinicia. Não há persistência de conversas.
 
 ## Próximos passos
 
-1. Medir `val-12` e `val-13` com 3 repetições, fazer a regressão dos demais casos depois da última mudança e analisar as falhas do modelo menor.
-2. API com FastAPI e interface de chat, com uma coleção do Postman para testar as rotas.
+1. Fazer a regressão dos 35 casos restantes depois da última mudança e analisar as falhas do modelo menor.
+2. Coleção do Postman para testar a API, incluindo os casos de segurança.
 3. Testes com pytest, Docker e CI no GitHub Actions.
 4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
 
