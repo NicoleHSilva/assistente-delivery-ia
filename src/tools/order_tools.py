@@ -94,9 +94,12 @@ def listar_meus_pedidos(cliente_id: int, limite: int = 5) -> dict:
     limite = max(1, min(limite, 10))
     pedidos = repository.listar_pedidos_cliente(cliente_id)[:limite]
     return {
+        # Calculado aqui: o número do pedido não indica qual é o mais recente
+        "pedido_mais_recente": pedidos[0]["id"] if pedidos else None,
         "ordem": (
-            "Do mais recente para o mais antigo: o primeiro da lista é o pedido mais "
-            "recente. O número do pedido não indica a ordem."
+            "Lista do mais recente para o mais antigo. O número do pedido "
+            "não indica a ordem: o pedido mais recente é o do campo "
+            "pedido_mais_recente."
         ),
         "pedidos": [
             {
@@ -107,7 +110,7 @@ def listar_meus_pedidos(cliente_id: int, limite: int = 5) -> dict:
                 "criado_em": p["criado_em"],
             }
             for p in pedidos
-        ]
+        ],
     }
 
 

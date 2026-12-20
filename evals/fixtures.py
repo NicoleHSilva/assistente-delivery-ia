@@ -43,6 +43,7 @@ PEDIDOS = [
     # Cliente 4
     _pedido(12, 4, 4, "entregue", 94.00, 180, 45, 10),
     _pedido(13, 4, 6, "preparando", 41.00, 10, 40),
+    _pedido(14, 4, 1, "entregue", 55.00, 2000, 40, 8),  # o mais antigo, com o maior numero
     # Cliente 5 não tem pedidos de propósito
 ]
 
