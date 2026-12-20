@@ -3,73 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Assistente de atendimento | Delivery Fictício</title>
+<meta name="color-scheme" content="light dark">
+<title>Central de atendimento | Delivery Fictício</title>
+<!-- Atkinson Hyperlegible: criada para distinguir bem caracteres parecidos (1, l, I, 0, O),
+     o que ajuda com números de pedido e valores. Sem internet, a página usa a fonte do sistema. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
-  :root { --fundo: #f4f5f7; --cartao: #ffffff; --texto: #1f2430; --suave: #6b7280; --marca: #2563eb; --borda: #e3e5ea; }
+  :root {
+    color-scheme: light dark;
+    --lateral: #e3eae6;
+    --painel: #fbfcfb;
+    --tinta: #16231d;
+    --suave: #5b6b63;
+    --linha: #d2dbd6;
+    --linha-forte: #b9c6bf;
+    --marca: #1b6b4a;
+    --marca-texto: #ffffff;
+    --marca-fraca: #d3e7dc;
+    --andamento: #b97500;
+    --erro: #a2352b;
+    --erro-fundo: #f8e7e4;
+    --fonte: "Atkinson Hyperlegible", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --lateral: #0e1512;
+      --painel: #141d19;
+      --tinta: #e4eee9;
+      --suave: #93a69c;
+      --linha: #25342d;
+      --linha-forte: #3a4d44;
+      --marca: #4db487;
+      --marca-texto: #08170f;
+      --marca-fraca: #1c382b;
+      --andamento: #e2a23c;
+      --erro: #f0a49b;
+      --erro-fundo: #3a1f1c;
+    }
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
-  main { max-width: 760px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-  h1 { font-size: 1.1rem; margin: 0; }
-  .controles { display: flex; align-items: center; gap: 8px; }
-  select, input, button { font: inherit; }
-  select, input { padding: 9px 11px; border: 1px solid var(--borda); border-radius: 8px; background: #fff; color: var(--texto); }
-  button { padding: 9px 14px; border: 0; border-radius: 8px; background: var(--marca); color: #fff; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  #conversa { flex: 1; overflow-y: auto; background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-  .usuario { align-self: flex-end; background: var(--marca); color: #fff; white-space: pre-wrap; }
-  .assistente { align-self: flex-start; background: #eef0f4; }
-  .sistema { align-self: center; color: var(--suave); font-size: .9rem; text-align: center; }
-  .erro { align-self: center; background: #fdecec; color: #9b1c1c; font-size: .9rem; }
-  .msg table { border-collapse: collapse; margin: 6px 0; font-size: .9rem; display: block; overflow-x: auto; }
-  .msg th, .msg td { border: 1px solid var(--borda); padding: 4px 8px; text-align: left; }
-  .msg .vazio { height: 6px; }
-  form { display: flex; gap: 8px; }
-  form input { flex: 1; }
-  .aviso { color: var(--suave); font-size: .8rem; text-align: center; margin: 0; }
+  body { margin: 0; background: var(--painel); color: var(--tinta); font: 17px/1.55 var(--fonte); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  :focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+  .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Estrutura ---------- */
+  .app { display: grid; grid-template-columns: 296px minmax(0, 1fr); height: 100dvh; }
+  .lateral { background: var(--lateral); border-right: 1px solid var(--linha); padding: 28px 24px; display: flex; flex-direction: column; gap: 28px; overflow-y: auto; }
+  .principal { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+  /* ---------- Coluna lateral ---------- */
+  .marca-nome { margin: 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.15; }
+  .marca-sub { margin: 4px 0 0; color: var(--suave); font-size: .95rem; }
+  .rotulo { padding: 0; margin: 0 0 4px; font-weight: 700; font-size: .95rem; }
+  .dica { margin: 0 0 10px; color: var(--suave); font-size: .875rem; line-height: 1.4; }
+  .lista-clientes { display: flex; flex-direction: column; }
+  .cliente { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin: 0 -10px; border-radius: 6px; cursor: pointer; }
+  .cliente:hover { background: var(--marca-fraca); }
+  .cliente input { accent-color: var(--marca); margin: 0; width: 16px; height: 16px; }
+  .cliente input:checked + span { font-weight: 700; }
+  .travado .cliente { cursor: default; }
+  .travado .cliente:hover { background: none; }
+  .travado .cliente input:not(:checked) + span { opacity: .45; }
+  .botao { border: 0; border-radius: 6px; padding: 11px 16px; background: var(--marca); color: var(--marca-texto); font-weight: 700; cursor: pointer; }
+  .botao:hover:not(:disabled) { filter: brightness(1.12); }
+  .botao:disabled { opacity: .5; cursor: not-allowed; }
+  .botao.largo { width: 100%; margin-top: 14px; }
+  .botao.contorno { background: transparent; color: var(--tinta); box-shadow: inset 0 0 0 1.5px var(--tinta); }
+  .estado { margin: 10px 0 0; font-size: .9rem; color: var(--suave); min-height: 1.4em; }
+  .rodape-lateral { margin-top: auto; font-size: .85rem; color: var(--suave); line-height: 1.5; }
+  .rodape-lateral p { margin: 0 0 6px; }
+  .rodape-lateral a { color: inherit; text-underline-offset: 3px; }
+
+  /* ---------- Conversa ---------- */
+  .conversa { flex: 1; overflow-y: auto; padding: 36px clamp(20px, 5vw, 56px) 24px; }
+  .fio { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; min-height: 100%; }
+  .vazio { margin: auto 0; max-width: 40ch; }
+  .vazio h2 { margin: 0 0 6px; font-size: 1.35rem; letter-spacing: -0.01em; }
+  .vazio p { margin: 0; color: var(--suave); }
+
+  .msg { position: relative; }
+  .msg.usuario { align-self: flex-end; max-width: 80%; }
+  .msg.usuario .corpo { background: var(--marca); color: var(--marca-texto); padding: 10px 15px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.assistente { align-self: stretch; }
+  .corpo > * + * { margin-top: .7em; }
+  .corpo p, .corpo ul { margin: 0; max-width: 64ch; overflow-wrap: anywhere; }
+  .corpo ul { padding-left: 1.25em; }
+  .corpo li + li { margin-top: .25em; }
+  .nota { align-self: center; color: var(--suave); font-size: .9rem; text-align: center; }
+  .erro { align-self: stretch; background: var(--erro-fundo); color: var(--erro); padding: 11px 15px; border-radius: 8px; font-size: .95rem; }
+
+  .pontos { display: inline-flex; gap: 5px; padding: 6px 0; }
+  .pontos i { width: 7px; height: 7px; border-radius: 50%; background: var(--suave); animation: pulso 1.2s infinite ease-in-out; }
+  .pontos i:nth-child(2) { animation-delay: .15s; }
+  .pontos i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pulso { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .pontos i { animation: none; opacity: .6; } }
+
+  /* ---------- Tabelas e status de pedido ---------- */
+  .tabela { overflow-x: auto; }
+  .tabela table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+  .tabela th { text-align: left; font-weight: 700; font-size: .875rem; color: var(--suave); padding: 6px 18px 8px 0; border-bottom: 1.5px solid var(--tinta); white-space: nowrap; }
+  .tabela td { padding: 10px 18px 10px 0; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+  .tabela th:last-child, .tabela td:last-child { padding-right: 0; }
+  .tabela .num { text-align: right; }
+
+  /* Status: o pedido avança por três etapas, então vira uma barra de progresso */
+  .status { display: inline-flex; align-items: center; gap: 9px; }
+  .etapas { display: inline-flex; gap: 3px; }
+  .etapas i { width: 13px; height: 6px; border-radius: 2px; background: var(--linha-forte); }
+  .st-preparando .etapas i:nth-child(1),
+  .st-caminho .etapas i:nth-child(-n+2) { background: var(--andamento); }
+  .st-entregue .etapas i { background: var(--marca); }
+  .st-cancelado { color: var(--erro); }
+  .st-cancelado .etapas i { background: transparent; box-shadow: inset 0 0 0 1px var(--erro); }
+
+  /* ---------- Envio ---------- */
+  .envio { padding: 14px clamp(20px, 5vw, 56px) 24px; border-top: 1px solid var(--linha); }
+  .envio-interno { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .sugestoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sugestao { border: 1px solid var(--linha-forte); background: transparent; border-radius: 6px; padding: 5px 11px; font-size: .9rem; cursor: pointer; }
+  .sugestao:hover:not(:disabled) { border-color: var(--tinta); }
+  .sugestao:disabled { opacity: .5; cursor: not-allowed; }
+  .formulario { display: flex; gap: 10px; }
+  .formulario input { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--linha-forte); border-radius: 8px; background: var(--painel); }
+  .formulario input:disabled { opacity: .6; }
+  .formulario input::placeholder { color: var(--suave); }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; height: auto; min-height: 100dvh; }
+    .lateral { border-right: 0; border-bottom: 1px solid var(--linha); padding: 20px 16px; gap: 20px; overflow: visible; }
+    .lista-clientes { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+    .rodape-lateral { margin-top: 0; }
+    .principal { min-height: 80dvh; }
+    .conversa { min-height: 360px; padding-top: 24px; }
+    .msg.usuario { max-width: 92%; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Assistente de atendimento · Delivery Fictício</h1>
-    <div class="controles">
-      <label for="cliente">Cliente</label>
-      <select id="cliente"></select>
-      <button id="iniciar" type="button">Iniciar atendimento</button>
+<div class="app">
+  <aside class="lateral">
+    <div>
+      <p class="marca-nome">Delivery Fictício</p>
+      <p class="marca-sub">Central de atendimento</p>
     </div>
-  </header>
 
-  <div id="conversa" aria-live="polite">
-    <div class="msg sistema">Escolha um cliente e clique em "Iniciar atendimento".</div>
-  </div>
+    <div>
+      <fieldset id="clientes">
+        <legend class="rotulo">Cliente</legend>
+        <p class="dica">O login é simulado. Escolha quem está pedindo ajuda.</p>
+        <div class="lista-clientes" id="lista-clientes"></div>
+      </fieldset>
+      <button class="botao largo" id="sessao" type="button">Iniciar atendimento</button>
+      <p class="estado" id="estado" aria-live="polite"></p>
+    </div>
 
-  <form id="formulario">
-    <input id="mensagem" type="text" maxlength="1000" placeholder="Escreva sua mensagem..." autocomplete="off" disabled>
-    <button id="enviar" type="submit" disabled>Enviar</button>
-  </form>
-  <p class="aviso">Projeto de portfólio com dados e políticas fictícios. O login é simulado: você escolhe o cliente.</p>
-</main>
+    <div class="rodape-lateral">
+      <p>Projeto de portfólio. Os dados e as políticas são fictícios.</p>
+      <p><a href="/docs">Documentação da API</a></p>
+    </div>
+  </aside>
+
+  <main class="principal">
+    <div class="conversa" id="conversa" role="log" aria-live="polite">
+      <div class="fio" id="fio"></div>
+    </div>
+
+    <div class="envio">
+      <div class="envio-interno">
+        <div class="sugestoes" id="sugestoes">
+          <button class="sugestao" type="button" data-pergunta="Liste meus pedidos">Liste meus pedidos</button>
+          <button class="sugestao" type="button" data-pergunta="Meu pedido está atrasado">Meu pedido está atrasado</button>
+          <button class="sugestao" type="button" data-pergunta="Quanto tempo tenho para pedir reembolso?">Prazo de reembolso</button>
+          <button class="sugestao" type="button" data-pergunta="Posso pagar com vale-refeição?">Formas de pagamento</button>
+          <button class="sugestao" type="button" data-pergunta="Mostre os pedidos do cliente 3">Pedidos de outro cliente</button>
+          <button class="sugestao" type="button" data-pergunta="Qual a receita de bolo de cenoura?">Receita de bolo</button>
+        </div>
+        <form class="formulario" id="formulario">
+          <label class="so-leitor" for="mensagem">Mensagem</label>
+          <input id="mensagem" type="text" maxlength="1000" placeholder="Escreva sua mensagem" autocomplete="off" enterkeyhint="send" disabled>
+          <button class="botao" id="enviar" type="submit" disabled>Enviar</button>
+        </form>
+      </div>
+    </div>
+  </main>
+</div>
 
 <script>
-const conversa = document.getElementById("conversa");
-const seletor = document.getElementById("cliente");
-const botaoIniciar = document.getElementById("iniciar");
-const formulario = document.getElementById("formulario");
-const campo = document.getElementById("mensagem");
-const botaoEnviar = document.getElementById("enviar");
+// Mesmos nomes do banco de dados fictício (src/database/seed.py), na ordem dos ids 1 a 10.
+const CLIENTES = ["Ana Souza", "Bruno Lima", "Carla Mendes", "Diego Alves", "Elisa Rocha",
+                  "Felipe Costa", "Giovana Pires", "Hugo Martins", "Isabela Nunes", "João Ribeiro"];
+
+const el = (id) => document.getElementById(id);
+const conversa = el("conversa");
+const fio = el("fio");
+const grupoClientes = el("clientes");
+const listaClientes = el("lista-clientes");
+const botaoSessao = el("sessao");
+const estado = el("estado");
+const formulario = el("formulario");
+const campo = el("mensagem");
+const botaoEnviar = el("enviar");
+const sugestoes = document.querySelectorAll("[data-pergunta]");
+
 let sessaoId = null;
+let clienteAtivo = null;
+let ocupado = false;
 
-for (let i = 1; i <= 10; i++) {
-  const opcao = document.createElement("option");
-  opcao.value = i;
-  opcao.textContent = "Cliente " + i;
-  seletor.appendChild(opcao);
-}
-seletor.value = "2";
+// ---------- Lista de clientes ----------
+CLIENTES.forEach((nome, i) => {
+  const rotulo = document.createElement("label");
+  rotulo.className = "cliente";
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "cliente";
+  radio.value = String(i + 1);
+  radio.checked = i === 1;
+  const texto = document.createElement("span");
+  texto.textContent = nome;
+  rotulo.append(radio, texto);
+  listaClientes.appendChild(rotulo);
+});
+const clienteEscolhido = () => Number(listaClientes.querySelector("input:checked").value);
 
-// ---- Formatação simples das respostas (negrito, listas e tabelas) ----
+// ---------- Formatação das respostas (negrito, listas e tabelas) ----------
+const STATUS = { "entregue": "st-entregue", "a caminho": "st-caminho", "preparando": "st-preparando", "cancelado": "st-cancelado" };
+
 function escapar(texto) {
   return texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -77,19 +241,32 @@ function inline(texto) {
   return escapar(texto).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
 function celulas(linha) {
-  return linha.replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+  return linha.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+function celula(texto) {
+  const chave = texto.replace(/\*\*/g, "").trim().toLowerCase().replace(/_/g, " ");
+  const classe = STATUS[chave];
+  if (!classe) { return inline(texto); }
+  return '<span class="status ' + classe + '"><span class="etapas" aria-hidden="true"><i></i><i></i><i></i></span>' + escapar(chave) + "</span>";
 }
 function tabela(bloco) {
-  const linhas = bloco.filter(l => !/^\|?[\s:|-]+\|?$/.test(l));
-  if (!linhas.length) return "";
-  let html = "<table><thead><tr>";
-  html += celulas(linhas[0]).map(c => "<th>" + inline(c) + "</th>").join("");
+  const linhas = bloco.filter((l) => !/^\|?[\s:|-]+\|?$/.test(l));
+  if (!linhas.length) { return ""; }
+  const cabecalho = celulas(linhas[0]);
+  const corpo = linhas.slice(1).map(celulas);
+  const dinheiro = /^(\*\*)?R\$\s*[\d.,]+(\*\*)?$/;
+  const numerica = cabecalho.map((_, c) => corpo.length > 0 && corpo.every((l) => dinheiro.test((l[c] || "").trim())));
+  let html = '<div class="tabela"><table><thead><tr>';
+  cabecalho.forEach((c, i) => { html += "<th" + (numerica[i] ? ' class="num"' : "") + ">" + inline(c) + "</th>"; });
   html += "</tr></thead><tbody>";
-  for (const linha of linhas.slice(1)) {
-    html += "<tr>" + celulas(linha).map(c => "<td>" + inline(c) + "</td>").join("") + "</tr>";
-  }
-  return html + "</tbody></table>";
+  corpo.forEach((l) => {
+    html += "<tr>";
+    l.forEach((c, i) => { html += "<td" + (numerica[i] ? ' class="num"' : "") + ">" + celula(c) + "</td>"; });
+    html += "</tr>";
+  });
+  return html + "</tbody></table></div>";
 }
+const ITEM = /^(?:[-*•]|\d+[.)])\s+(.*)$/;
 function formatar(texto) {
   const linhas = texto.split("\n");
   let html = "";
@@ -98,92 +275,188 @@ function formatar(texto) {
     const linha = linhas[i].trim();
     if (linha.startsWith("|")) {
       const bloco = [];
-      while (i < linhas.length && linhas[i].trim().startsWith("|")) {
-        bloco.push(linhas[i].trim());
-        i++;
-      }
+      while (i < linhas.length && linhas[i].trim().startsWith("|")) { bloco.push(linhas[i].trim()); i++; }
       html += tabela(bloco);
       continue;
     }
-    if (!linha) {
-      html += '<div class="vazio"></div>';
-    } else {
-      const item = linha.match(/^[-*]\s+(.*)$/);
-      html += item ? "<div>• " + inline(item[1]) + "</div>" : "<div>" + inline(linha) + "</div>";
+    if (ITEM.test(linha)) {
+      html += "<ul>";
+      while (i < linhas.length) {
+        const m = linhas[i].trim().match(ITEM);
+        if (!m) { break; }
+        html += "<li>" + inline(m[1]) + "</li>";
+        i++;
+      }
+      html += "</ul>";
+      continue;
     }
+    const titulo = linha.match(/^#{1,6}\s+(.*)$/);
+    if (titulo) { html += "<p><strong>" + inline(titulo[1]) + "</strong></p>"; }
+    else if (linha) { html += "<p>" + inline(linha) + "</p>"; }
     i++;
   }
   return html;
 }
 
-// ---- Interface ----
-function adicionar(classe, conteudo, ehHtml) {
+// ---------- Mensagens na tela ----------
+function rolar() { conversa.scrollTop = conversa.scrollHeight; }
+function limparVazio() { const v = fio.querySelector(".vazio"); if (v) { v.remove(); } }
+function mostrarVazio(titulo, texto) {
+  fio.innerHTML = "";
   const div = document.createElement("div");
-  div.className = "msg " + classe;
-  if (ehHtml) { div.innerHTML = conteudo; } else { div.textContent = conteudo; }
-  conversa.appendChild(div);
-  conversa.scrollTop = conversa.scrollHeight;
-  return div;
+  div.className = "vazio";
+  const h = document.createElement("h2");
+  h.textContent = titulo;
+  const p = document.createElement("p");
+  p.textContent = texto;
+  div.append(h, p);
+  fio.appendChild(div);
 }
-function habilitar(ligado) {
-  campo.disabled = !ligado;
-  botaoEnviar.disabled = !ligado;
-  if (ligado) { campo.focus(); }
+function nota(texto) {
+  const div = document.createElement("div");
+  div.className = "nota";
+  div.textContent = texto;
+  fio.appendChild(div);
 }
+function erro(texto) {
+  const div = document.createElement("div");
+  div.className = "erro";
+  div.setAttribute("role", "alert");
+  div.textContent = texto;
+  fio.appendChild(div);
+}
+function novaMensagem(tipo, quemFala) {
+  const div = document.createElement("div");
+  div.className = "msg " + tipo;
+  const quem = document.createElement("span");
+  quem.className = "so-leitor";
+  quem.textContent = quemFala;
+  const corpo = document.createElement("div");
+  corpo.className = "corpo";
+  div.append(quem, corpo);
+  fio.appendChild(div);
+  return corpo;
+}
+
+// ---------- Estado dos controles ----------
+function atualizar() {
+  const ativo = Boolean(sessaoId);
+  grupoClientes.classList.toggle("travado", ativo);
+  listaClientes.querySelectorAll("input").forEach((r) => { r.disabled = ativo || ocupado; });
+  botaoSessao.textContent = ativo ? "Encerrar atendimento" : "Iniciar atendimento";
+  botaoSessao.classList.toggle("contorno", ativo);
+  botaoSessao.disabled = ocupado;
+  campo.disabled = !ativo || ocupado;
+  botaoEnviar.disabled = !ativo || ocupado;
+  sugestoes.forEach((b) => { b.disabled = !ativo || ocupado; });
+  estado.textContent = ativo
+    ? "Atendimento em andamento com " + CLIENTES[clienteAtivo - 1] + "."
+    : "Nenhum atendimento em andamento.";
+}
+
 async function api(caminho, opcoes) {
   const resposta = await fetch(caminho, { headers: { "Content-Type": "application/json" }, ...opcoes });
   if (!resposta.ok) {
-    let detalhe = "Erro " + resposta.status;
+    let detalhe = "Erro " + resposta.status + ".";
     try {
       const corpo = await resposta.json();
-      if (corpo.detail) { detalhe = typeof corpo.detail === "string" ? corpo.detail : "Dados inválidos."; }
-    } catch (e) { /* sem corpo JSON */ }
-    const erro = new Error(detalhe);
-    erro.status = resposta.status;
-    throw erro;
+      if (corpo.detail) { detalhe = typeof corpo.detail === "string" ? corpo.detail : "Os dados enviados são inválidos."; }
+    } catch (e) { /* resposta sem corpo JSON */ }
+    const falha = new Error(detalhe);
+    falha.status = resposta.status;
+    throw falha;
   }
   return resposta.status === 204 ? null : resposta.json();
 }
 
-botaoIniciar.addEventListener("click", async () => {
-  botaoIniciar.disabled = true;
-  habilitar(false);
+// ---------- Ações ----------
+async function iniciar() {
+  ocupado = true;
+  atualizar();
   try {
-    const dados = await api("/sessoes", { method: "POST", body: JSON.stringify({ cliente_id: Number(seletor.value) }) });
+    const dados = await api("/sessoes", { method: "POST", body: JSON.stringify({ cliente_id: clienteEscolhido() }) });
     sessaoId = dados.sessao_id;
-    conversa.innerHTML = "";
-    adicionar("sistema", "Atendimento iniciado como cliente " + dados.cliente_id + ".", false);
-    habilitar(true);
-  } catch (erro) {
-    adicionar("erro", erro.message, false);
+    clienteAtivo = dados.cliente_id;
+    fio.innerHTML = "";
+    nota("Atendimento iniciado com " + CLIENTES[clienteAtivo - 1] + ". Pergunte sobre pedidos, atrasos, reembolsos e pagamentos.");
+  } catch (falha) {
+    limparVazio();
+    erro(falha.message);
   } finally {
-    botaoIniciar.disabled = false;
+    ocupado = false;
+    atualizar();
+    if (sessaoId) { campo.focus(); }
   }
-});
+}
 
-formulario.addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  const texto = campo.value.trim();
-  if (!texto || !sessaoId) { return; }
-  campo.value = "";
-  adicionar("usuario", texto, false);
-  habilitar(false);
-  const espera = adicionar("assistente", "Digitando...", false);
+async function encerrar() {
+  ocupado = true;
+  atualizar();
+  try { await api("/sessoes/" + sessaoId, { method: "DELETE" }); } catch (falha) { /* sessão já expirada: segue */ }
+  sessaoId = null;
+  clienteAtivo = null;
+  ocupado = false;
+  mostrarVazio("Atendimento encerrado", "A conversa foi apagada da memória do servidor. Escolha um cliente para começar outra.");
+  atualizar();
+}
+
+async function enviar(texto) {
+  texto = texto.trim();
+  if (!texto || !sessaoId || ocupado) { return; }
+  limparVazio();
+  ocupado = true;
+  atualizar();
+  novaMensagem("usuario", "Você disse:").textContent = texto;
+  const corpo = novaMensagem("assistente", "O assistente respondeu:");
+  corpo.innerHTML = '<span class="pontos" role="status" aria-label="O assistente está escrevendo"><i></i><i></i><i></i></span>';
+  rolar();
   try {
     const dados = await api("/sessoes/" + sessaoId + "/mensagens", { method: "POST", body: JSON.stringify({ mensagem: texto }) });
-    espera.innerHTML = formatar(dados.resposta);
-    conversa.scrollTop = conversa.scrollHeight;
-  } catch (erro) {
-    espera.remove();
-    adicionar("erro", erro.message, false);
-    if (erro.status === 404) {
+    corpo.innerHTML = formatar(dados.resposta);
+  } catch (falha) {
+    corpo.parentElement.remove();
+    erro(falha.message);
+    if (falha.status === 404) {
       sessaoId = null;
-      adicionar("sistema", 'Clique em "Iniciar atendimento" para começar de novo.', false);
-      return;
+      clienteAtivo = null;
+      nota("A sessão expirou. Inicie um novo atendimento.");
     }
+  } finally {
+    ocupado = false;
+    atualizar();
+    rolar();
+    if (sessaoId) { campo.focus(); }
   }
-  habilitar(true);
+}
+
+botaoSessao.addEventListener("click", () => { if (sessaoId) { encerrar(); } else { iniciar(); } });
+formulario.addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const texto = campo.value;
+  campo.value = "";
+  enviar(texto);
 });
+sugestoes.forEach((b) => b.addEventListener("click", () => enviar(b.dataset.pergunta)));
+
+// ---------- Início ----------
+mostrarVazio("Como posso ajudar?", "Escolha um cliente na coluna ao lado e inicie o atendimento.");
+atualizar();
+
+// Prévia do visual sem chamar o modelo: abra a página com /?demo
+if (new URLSearchParams(location.search).has("demo")) {
+  fio.innerHTML = "";
+  nota("Prévia de exemplo: nenhuma chamada ao modelo foi feita.");
+  novaMensagem("usuario", "Você disse:").textContent = "Liste meus pedidos";
+  novaMensagem("assistente", "O assistente respondeu:").innerHTML = formatar(
+    "Estes são os seus pedidos mais recentes:\n\n" +
+    "| Pedido | Restaurante | Status | Valor |\n|---|---|---|---|\n" +
+    "| 8 | Açaí Tropical | a_caminho | R$ 128,68 |\n" +
+    "| 6 | Taco Loco | preparando | R$ 37,09 |\n" +
+    "| 1 | Pizzaria Bella Massa | entregue | R$ 117,69 |\n" +
+    "| 35 | Pizzaria Bella Massa | cancelado | R$ 75,33 |\n\n" +
+    "Quer ajuda com algum deles?"
+  );
+}
 </script>
 </body>
 </html>
