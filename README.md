@@ -9,7 +9,7 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - **RAG:** o assistente responde com base em documentos de políticas, em vez de inventar regras.
 - **Tool calling:** o modelo decide quando consultar o banco de pedidos ou abrir um chamado, e o código executa a ação.
 - **Segurança por design:** um cliente nunca acessa pedidos de outro, e essa verificação é feita no código, não no prompt.
-- **Avaliação automática:** 49 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
+- **Avaliação automática:** 50 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
 
 ## Status
 
@@ -43,14 +43,14 @@ A cada mensagem, o agente busca os 3 trechos de política mais relevantes, monta
 2. **O `cliente_id` vem da sessão, nunca do modelo.** Nenhuma ferramenta pede `cliente_id` como parâmetro, e o executor descarta qualquer `cliente_id` que o modelo tente enviar.
 3. **Contas ficam no código.** Atraso em minutos e horas desde o pedido são calculados pelas ferramentas, porque modelos erram contas com datas.
 4. **Mesma resposta para "pedido inexistente" e "pedido de outro cliente"**, para não revelar que o pedido existe.
-5. **Orientações dentro do resultado das ferramentas.** Quando o pedido ainda está em andamento, o resultado traz um aviso de que não há como informar novo horário, e a lista de pedidos informa a ordem em que vem. Isso funcionou melhor do que repetir a regra só no prompt.
+5. **O que o código consegue calcular, o código devolve pronto.** Quando o pedido ainda está em andamento, o resultado da ferramenta traz um aviso de que não há como informar novo horário, e isso funcionou melhor do que repetir a regra só no prompt. Mas um aviso em texto sobre a ordem da lista de pedidos **não bastou**: o modelo continuou escolhendo o maior número de pedido como "o mais recente". O que resolveu foi a ferramenta devolver o campo `pedido_mais_recente`, calculado no código.
 6. **Relógio injetável** (`src/clock.py`): a avaliação fixa "agora", e os resultados não dependem do horário em que rodam.
 7. **Respostas inválidas são detectadas** (vazias ou quase só reticências) e pedidas de novo ao modelo.
 8. **LLM via API compatível com OpenAI.** Trocar de provedor ou de modelo exige só mudar o `.env`.
 
 ## Avaliação
 
-São 49 casos: **38 de desenvolvimento** (usados para ajustar o agente) e **11 de validação** (escritos sem ver como o agente respondia). Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
+São 50 casos: **39 de desenvolvimento** (usados para ajustar o agente) e **11 de validação** (escritos sem ver como o agente respondia). Um caso de validação que revela uma falha e é usado para corrigi-la passa a ser de desenvolvimento, e um caso novo toma o lugar dele na validação. Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
 
 ```powershell
 python -m evals.run_eval                          # avaliação completa
@@ -68,10 +68,12 @@ Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi c
 
 | Conjunto | Casos medidos | Estáveis | Execuções aprovadas |
 |---|---|---|---|
-| Desenvolvimento | 37 | 37 (100%) | 111/111 |
-| Validação | 11 | 10 (91%) | 30/33 (91%) |
+| Desenvolvimento (os 37 originais) | 37 | 37 (100%) | 111/111 |
+| Validação (`val-01` a `val-07` e `val-09` a `val-11`) | 10 | 10 (100%) | 30/30 |
 
-O caso que falhou é o `val-08` (veja "O que a avaliação revelou"). Os dois conjuntos foram completados em rodadas separadas por causa do limite diário da API, sempre com o mesmo agente.
+Essas rodadas foram feitas em partes por causa do limite diário da API e **antes da última mudança no agente** (a lista de pedidos passou a informar o `pedido_mais_recente`). Um caso de validação, o `val-08`, falhou nelas (0/3) e virou caso de desenvolvimento; veja "O que a avaliação revelou".
+
+**Depois da correção, com uma única execução de cada caso:** `val-08` e `val-12` (desenvolvimento) e `val-13` (o novo caso de validação, escrito antes da correção) passaram. Isso ainda não prova estabilidade.
 
 **Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
 
@@ -91,7 +93,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 
 **Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
 
-**Ainda não medido:** a correção do `val-08` e o caso novo `val-12`; a reexecução, após essa correção, de `contexto-02`, `pedidos-01` a `03` e `val-02` (só o `contexto-01` foi refeito, com 3/3); e os casos de validação `val-08` a `val-12` no modelo menor. Isso se deve ao limite diário do plano gratuito.
+**Ainda não medido:** `val-08`, `val-12` e `val-13` com 3 repetições; uma regressão completa depois da última mudança no agente; e os casos de validação `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
@@ -109,13 +111,14 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Respostas curtas como "37" perdiam o contexto** da conversa, e a busca passou a incluir as últimas mensagens do cliente.
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
-- **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo. A lista de pedidos agora informa a ordem em que vem. O caso virou desenvolvimento, e o `val-12` foi escrito para validar a correção, ainda sem resultado.
+- **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo.
+- **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, `val-08` e `val-12` passaram, e o `val-13` também (cliente com o pedido mais antigo tendo o maior número), cada um em uma execução. A estabilidade com 3 repetições ainda não foi medida.
 
 ## Estrutura
 
 ```
 data/knowledge/          políticas fictícias (.md)
-evals/                   dataset (49 casos), banco e relógio fixos, executor da avaliação
+evals/                   dataset (50 casos), banco e relógio fixos, executor da avaliação
 src/
 ├── clock.py             relógio injetável (fixo na avaliação)
 ├── config.py            configurações e variáveis de ambiente
@@ -183,7 +186,7 @@ python -m src.tools.order_tools    # exercita as ferramentas, incluindo casos de
 
 ## Próximos passos
 
-1. Validar a correção do `val-08` com o `val-12` e completar as rodadas pendentes, depois analisar as falhas do modelo menor.
+1. Medir `val-08`, `val-12` e `val-13` com 3 repetições, fazer a regressão completa depois da última mudança e analisar as falhas do modelo menor.
 2. API com FastAPI e interface de chat, com uma coleção do Postman para testar as rotas.
 3. Testes com pytest, Docker e CI no GitHub Actions.
 4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
