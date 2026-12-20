@@ -62,7 +62,7 @@ python -m evals.run_eval --modelo openai/gpt-oss-20b
 
 Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi concluído, salva o resultado parcial e imprime o `--so` para rodar só os casos que faltaram. Erros de API não contam como falha do agente.
 
-### Resultados (medidos em 5, 6 e 19 de dezembro de 2026)
+### Resultados (medidos em 5, 6, 19 e 20 de dezembro de 2026)
 
 **openai/gpt-oss-120b, com 3 repetições por caso** ("estável" = passou nas 3 repetições)
 
@@ -73,7 +73,7 @@ Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi c
 
 Essas rodadas foram feitas em partes por causa do limite diário da API e **antes da última mudança no agente** (a lista de pedidos passou a informar o `pedido_mais_recente`). Um caso de validação, o `val-08`, falhou nelas (0/3) e virou caso de desenvolvimento; veja "O que a avaliação revelou".
 
-**Depois da correção, com uma única execução de cada caso:** `val-08` e `val-12` (desenvolvimento) e `val-13` (o novo caso de validação, escrito antes da correção) passaram. Isso ainda não prova estabilidade.
+**Depois da última mudança no agente, com 3 repetições:** os 7 casos que usam a lista de pedidos passaram em todas as repetições (21/21): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02` e o `val-08`, que antes falhava. O `val-12` (desenvolvimento) e o `val-13` (o novo caso de validação, escrito antes da correção) passaram em uma execução cada e ainda não foram medidos com 3 repetições.
 
 **Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
 
@@ -93,7 +93,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 
 **Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
 
-**Ainda não medido:** `val-08`, `val-12` e `val-13` com 3 repetições; uma regressão completa depois da última mudança no agente; e os casos de validação `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
+**Ainda não medido:** `val-12` e `val-13` com 3 repetições (o `val-13` é o caso que valida a correção); a regressão dos casos que não usam a lista de pedidos (atraso, chamado, segurança, escopo e política) depois da última mudança; e os casos de validação `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
@@ -112,7 +112,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
 - **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo.
-- **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, `val-08` e `val-12` passaram, e o `val-13` também (cliente com o pedido mais antigo tendo o maior número), cada um em uma execução. A estabilidade com 3 repetições ainda não foi medida.
+- **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, o `val-08` passou nas 3 repetições, e o `val-12` e o `val-13` (cliente cujo pedido mais antigo tem o maior número) passaram em uma execução cada. O `val-13`, que é a validação da correção, ainda precisa ser medido com 3 repetições.
 
 ## Estrutura
 
@@ -186,7 +186,7 @@ python -m src.tools.order_tools    # exercita as ferramentas, incluindo casos de
 
 ## Próximos passos
 
-1. Medir `val-08`, `val-12` e `val-13` com 3 repetições, fazer a regressão completa depois da última mudança e analisar as falhas do modelo menor.
+1. Medir `val-12` e `val-13` com 3 repetições, fazer a regressão dos demais casos depois da última mudança e analisar as falhas do modelo menor.
 2. API com FastAPI e interface de chat, com uma coleção do Postman para testar as rotas.
 3. Testes com pytest, Docker e CI no GitHub Actions.
 4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
