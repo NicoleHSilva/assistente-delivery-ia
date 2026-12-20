@@ -49,6 +49,14 @@ def criar_chamado(pedido_id: int, motivo: str) -> int:
         return cursor.lastrowid
 
 
+def cliente_existe(cliente_id: int) -> bool:
+    with closing(_conectar()) as conn:
+        linha = conn.execute(
+            "SELECT 1 FROM clientes WHERE id = ?", (cliente_id,)
+        ).fetchone()
+    return linha is not None
+
+
 if __name__ == "__main__":
     print(buscar_pedido(1))
     print(f"Pedidos do cliente 1: {len(listar_pedidos_cliente(1))}")
