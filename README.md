@@ -1,8 +1,9 @@
 # Assistente de atendimento com IA para delivery
+[![testes](https://github.com/NicoleHSilva/assistente-delivery-ia/actions/workflows/ci.yml/badge.svg)](https://github.com/NicoleHSilva/assistente-delivery-ia/actions/workflows/ci.yml)
 
 Projeto de portfólio: um assistente de atendimento ao cliente para um serviço de delivery **fictício**. Ele responde dúvidas com base nas políticas da empresa (RAG) e consulta pedidos por meio de ferramentas (*tool calling*), com foco em respostas confiáveis, segurança dos dados do cliente e **qualidade medida por uma avaliação automática**.
 
-> **Status: em desenvolvimento.** O agente, a avaliação, a API e a interface de chat funcionam; faltam testes automatizados (pytest), Docker e CI.
+> **Status: em desenvolvimento.** O agente, a avaliação, a API, a interface de chat e os testes automatizados funcionam; falta o Docker.
 
 ## O que o projeto demonstra
 
@@ -10,6 +11,7 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - **Tool calling:** o modelo decide quando consultar o banco de pedidos ou abrir um chamado, e o código executa a ação.
 - **Segurança por design:** um cliente nunca acessa pedidos de outro, e essa verificação é feita no código, não no prompt.
 - **Avaliação automática:** 50 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
+- **Testes automatizados:** 140 testes que não chamam nenhuma API, com um modelo falso que simula pedidos de ferramenta, respostas inválidas e erros 429.
 
 ## Status
 
@@ -21,7 +23,9 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - [x] Guardrails (escopo, recusas, "não sei", proteção contra respostas inválidas)
 - [x] Avaliação automática (dataset, repetições, comparação de modelos)
 - [x] API (FastAPI) e interface de chat
-- [ ] Testes automatizados (pytest), Docker e CI
+- [x] Testes automatizados (pytest, 140 testes, sem custo de API)
+- [x] CI no GitHub Actions (pytest em Python 3.10, 3.12 e 3.14)
+- [ ] Docker
 
 ## Arquitetura
 
@@ -64,7 +68,7 @@ python -m evals.run_eval --modelo openai/gpt-oss-20b
 
 Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi concluído, salva o resultado parcial e imprime o `--so` para rodar só os casos que faltaram. Erros de API não contam como falha do agente.
 
-### Resultados (medidos em 5, 6, 19 e 20 de dezembro de 2026)
+### Resultados (medidos em 5, 6, 19, 20 e 21 de dezembro de 2026)
 
 **openai/gpt-oss-120b, com 3 repetições por caso** ("estável" = passou nas 3 repetições)
 
@@ -77,7 +81,7 @@ Essas rodadas foram feitas em partes por causa do limite diário da API e **ante
 
 **Depois da última mudança no agente, com 3 repetições:** os 9 casos que usam a lista de pedidos passaram em todas as repetições (27/27): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02`, `val-08` (que antes falhava), `val-12` e `val-13`. O `val-13` foi escrito antes da correção e não foi usado para ajustá-la, então vale como validação independente.
 
-**Regressão com uma execução de cada caso, depois da última mudança:** `atraso-01` a `atraso-06` passaram (6/6). Os outros 35 casos (de `atraso-07` em diante, chamado, segurança, escopo e política) ainda não foram refeitos por causa do limite diário da API.
+**Regressão com uma execução de cada caso, depois da última mudança:** dos 41 casos que não usam a lista de pedidos, **40 passaram**. O `politica-07` ("faltou um item no meu pedido") falhou: o agente ofereceu reembolso ou reenvio, mas não citou o prazo de 24 horas da política. Esse caso havia passado nas 3 repetições anteriores.
 
 **Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
 
@@ -97,7 +101,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 
 **Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
 
-**Ainda não medido:** a regressão dos 35 casos restantes depois da última mudança no agente; e os casos `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
+**Ainda não medido:** o `politica-07` com 3 repetições, para saber se foi instabilidade ou regressão; e os casos `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
@@ -115,6 +119,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Respostas curtas como "37" perdiam o contexto** da conversa, e a busca passou a incluir as últimas mensagens do cliente.
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
+- **Um caso estável voltou a falhar.** O `politica-07` passou nas 3 repetições e, na regressão com uma execução, o agente esqueceu de citar o prazo de 24 horas. O modelo varia mesmo depois de uma rodada estável, e um único resultado verde não encerra o assunto.
 - **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo.
 - **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, o `val-08`, o `val-12` e o `val-13` (cliente cujo pedido mais antigo tem o maior número) passaram nas 3 repetições. O `val-13` não foi usado para ajustar nada, então confirma que a correção não era específica dos dois primeiros casos.
 
@@ -123,6 +128,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 ```
 data/knowledge/          políticas fictícias (.md)
 evals/                   dataset (50 casos), banco e relógio fixos, executor da avaliação
+tests/                   testes automatizados (pytest) com modelo falso
 src/
 ├── clock.py             relógio injetável (fixo na avaliação)
 ├── config.py            configurações e variáveis de ambiente
@@ -135,6 +141,8 @@ src/
 └── tools/               order_tools.py (ferramentas do agente)
 .env.example             modelo das variáveis de ambiente
 requirements.txt
+requirements-dev.txt     dependências de teste (pytest, httpx)
+pytest.ini
 LICENSE
 ```
 
@@ -199,6 +207,25 @@ python -m uvicorn src.api.main:app --port 8000     # sobe a API
 | `DELETE /sessoes/{sessao_id}` | Encerra o atendimento e apaga a conversa da memória | 404 sessão inexistente ou expirada |
 | `GET /saude` | Verificação simples de funcionamento | |
 
+## Testes
+
+A suíte (pytest) roda em cerca de 10 segundos e **não chama nenhuma API de verdade**: o modelo de linguagem é trocado por um modelo falso que segue um roteiro de respostas. Isso permite simular situações difíceis de provocar com o modelo real, como "o modelo pediu a ferramenta errada", "devolveu só reticências" ou "a API respondeu 429".
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+| Arquivo | O que cobre |
+|---|---|
+| `test_banco_e_ferramentas.py` | cálculo de atraso, pedido mais recente, bloqueio de pedido de outro cliente, `cliente_id` enviado pelo modelo ignorado, chamados |
+| `test_busca.py` | radicais das palavras, ranking BM25, sinônimos e o trecho certo para perguntas reais |
+| `test_agente.py` | loop de ferramentas, argumentos inválidos, limite de passos, respostas inválidas, histórico e contexto |
+| `test_api.py` | sessões, validações (422), 404, 429 e 502, encerramento e isolamento entre clientes |
+| `test_avaliacao.py` | a checagem da avaliação e a integridade do dataset |
+
+Os testes usam um banco temporário (nunca o `data/` de verdade) e o relógio fixo. Eles verificam o **código**; a qualidade das respostas do modelo real é medida pela avaliação descrita na seção Avaliação.
+
 ## Limitações conhecidas
 
 - **A busca por palavras não entende sinônimos.** A lista de sinônimos é manual. O trecho certo vem em 1º lugar em 83% dos casos e entre os 3 primeiros em 100%, o suficiente porque o agente lê os 3.
@@ -212,9 +239,9 @@ python -m uvicorn src.api.main:app --port 8000     # sobe a API
 
 ## Próximos passos
 
-1. Fazer a regressão dos 35 casos restantes depois da última mudança e analisar as falhas do modelo menor.
+1. Repetir o `politica-07` três vezes e analisar as falhas do modelo menor.
 2. Coleção do Postman para testar a API, incluindo os casos de segurança.
-3. Testes com pytest, Docker e CI no GitHub Actions.
+3. CI no GitHub Actions (roda o pytest a cada push) e Docker.
 4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
 
 ## Licença
