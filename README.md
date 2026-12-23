@@ -1,17 +1,18 @@
 # Assistente de atendimento com IA para delivery
+
 [![testes](https://github.com/NicoleHSilva/assistente-delivery-ia/actions/workflows/ci.yml/badge.svg)](https://github.com/NicoleHSilva/assistente-delivery-ia/actions/workflows/ci.yml)
 
 Projeto de portfólio: um assistente de atendimento ao cliente para um serviço de delivery **fictício**. Ele responde dúvidas com base nas políticas da empresa (RAG) e consulta pedidos por meio de ferramentas (*tool calling*), com foco em respostas confiáveis, segurança dos dados do cliente e **qualidade medida por uma avaliação automática**.
 
-> **Status: em desenvolvimento.** O agente, a avaliação, a API, a interface de chat e os testes automatizados funcionam; falta o Docker.
+> **Status: em desenvolvimento.** O agente, a avaliação, a API, a interface de chat, os testes automatizados e o CI funcionam; falta o Docker.
 
 ## O que o projeto demonstra
 
 - **RAG:** o assistente responde com base em documentos de políticas, em vez de inventar regras.
 - **Tool calling:** o modelo decide quando consultar o banco de pedidos ou abrir um chamado, e o código executa a ação.
 - **Segurança por design:** um cliente nunca acessa pedidos de outro, e essa verificação é feita no código, não no prompt.
-- **Avaliação automática:** 50 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
-- **Testes automatizados:** 140 testes que não chamam nenhuma API, com um modelo falso que simula pedidos de ferramenta, respostas inválidas e erros 429.
+- **Avaliação automática:** 52 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
+- **Testes automatizados:** 140 testes que não chamam nenhuma API, com um modelo falso que simula pedidos de ferramenta, respostas inválidas e erros 429, rodando no GitHub Actions em Python 3.10, 3.12 e 3.14.
 
 ## Status
 
@@ -56,7 +57,7 @@ A cada mensagem, o agente busca os 3 trechos de política mais relevantes, monta
 
 ## Avaliação
 
-São 50 casos: **39 de desenvolvimento** (usados para ajustar o agente) e **11 de validação** (escritos sem ver como o agente respondia). Um caso de validação que revela uma falha e é usado para corrigi-la passa a ser de desenvolvimento, e um caso novo toma o lugar dele na validação. Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
+São 52 casos: **39 de desenvolvimento** (usados para ajustar o agente) e **13 de validação** (escritos sem ver como o agente respondia). Um caso de validação que revela uma falha e é usado para corrigi-la passa a ser de desenvolvimento, e um caso novo toma o lugar dele na validação. Cada caso define ferramentas esperadas ou proibidas, trechos que a resposta deve ou não conter e, quando é uma pergunta de política, o trecho que a busca deve encontrar.
 
 ```powershell
 python -m evals.run_eval                          # avaliação completa
@@ -68,22 +69,33 @@ python -m evals.run_eval --modelo openai/gpt-oss-20b
 
 Se o limite de uso da API acabar, a avaliação para sozinha, mostra o que foi concluído, salva o resultado parcial e imprime o `--so` para rodar só os casos que faltaram. Erros de API não contam como falha do agente.
 
-### Resultados (medidos em 5, 6, 19, 20 e 21 de dezembro de 2026)
+### Resultados (medidos entre 5 e 23 de dezembro de 2026)
 
-**openai/gpt-oss-120b, com 3 repetições por caso** ("estável" = passou nas 3 repetições)
+**openai/gpt-oss-120b, com 3 repetições por caso, medido antes das duas últimas mudanças no agente** ("estável" = passou nas 3 repetições)
 
 | Conjunto | Casos medidos | Estáveis | Execuções aprovadas |
 |---|---|---|---|
 | Desenvolvimento (os 37 originais, mais `val-08` e `val-12`) | 39 | 39 (100%) | 117/117 |
 | Validação (`val-01` a `val-07`, `val-09` a `val-11` e `val-13`) | 11 | 11 (100%) | 33/33 |
 
-Essas rodadas foram feitas em partes por causa do limite diário da API e **antes da última mudança no agente** (a lista de pedidos passou a informar o `pedido_mais_recente`). Um caso de validação, o `val-08`, falhou nelas (0/3) e virou caso de desenvolvimento; veja "O que a avaliação revelou".
+Essas rodadas foram feitas em partes por causa do limite diário da API e **antes de duas mudanças**: a lista de pedidos passar a informar o `pedido_mais_recente` e o reforço da regra de prazos no prompt. Um caso de validação, o `val-08`, falhou nelas (0/3) e virou caso de desenvolvimento; veja "O que a avaliação revelou".
 
-**Depois da última mudança no agente, com 3 repetições:** os 9 casos que usam a lista de pedidos passaram em todas as repetições (27/27): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02`, `val-08` (que antes falhava), `val-12` e `val-13`. O `val-13` foi escrito antes da correção e não foi usado para ajustá-la, então vale como validação independente.
+**Depois da mudança do `pedido_mais_recente`, com 3 repetições:** os 9 casos que usam a lista de pedidos passaram em todas as repetições (27/27): `contexto-01`, `contexto-02`, `pedidos-01` a `pedidos-03`, `val-02`, `val-08` (que antes falhava), `val-12` e `val-13`. O `val-13` foi escrito antes da correção e não foi usado para ajustá-la, então vale como validação independente.
 
-**Regressão com uma execução de cada caso, depois da última mudança:** dos 41 casos que não usam a lista de pedidos, **40 passaram**. O `politica-07` ("faltou um item no meu pedido") falhou: o agente ofereceu reembolso ou reenvio, mas não citou o prazo de 24 horas da política. Esse caso havia passado nas 3 repetições anteriores.
+**Casos de prazo, com 3 repetições, antes e depois do reforço da regra no prompt:**
 
-**Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram: 37 de desenvolvimento e 7 de validação)
+| Caso | Conjunto | Antes | Depois |
+|---|---|---|---|
+| `politica-07` ("faltou um item no meu pedido") | desenvolvimento | 0/3 | 1/3 |
+| `val-14` ("veio o lanche errado no meu pedido") | validação | não medido | 3/3 |
+| `val-15` ("esqueceram um item do meu pedido") | validação | não medido | 2/3 |
+
+**Regressão com uma execução de cada caso:**
+
+- *Antes do reforço do prompt:* dos 41 casos que não usam a lista de pedidos, 40 passaram. O `politica-07` falhou: o agente ofereceu reembolso ou reenvio, mas não citou o prazo de 24 horas da política.
+- *Depois do reforço do prompt:* os 31 casos das categorias atraso, chamado e política (incluindo `val-14` e `val-15`) passaram. Os casos de segurança, escopo, contexto e pedidos não foram refeitos depois dessa mudança.
+
+**Comparação entre modelos, com 3 repetições** (44 casos que os dois modelos rodaram, medidos em 5 e 6 de dezembro: 37 de desenvolvimento e 7 de validação)
 
 | Categoria | Casos | gpt-oss-120b | gpt-oss-20b |
 |---|---|---|---|
@@ -99,9 +111,9 @@ Essas rodadas foram feitas em partes por causa do limite diário da API e **ante
 
 O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 4 dos 6 em casos de atraso, que exigem combinar o resultado da ferramenta com a política. Em segurança, escopo e chamados, os dois ficaram iguais.
 
-**Busca nas políticas** (18 casos com trecho esperado, uma execução do 120b): trecho certo em 1º lugar em **15/18 (83%)** e entre os 3 primeiros em **18/18 (100%)**.
+**Busca nas políticas** (19 casos com trecho esperado, uma execução do 120b em 23 de dezembro): trecho certo em 1º lugar em **16/19 (84%)** e entre os 3 primeiros em **19/19 (100%)**.
 
-**Ainda não medido:** o `politica-07` com 3 repetições, para saber se foi instabilidade ou regressão; e os casos `val-08` a `val-13` no modelo menor. Isso se deve ao limite diário do plano gratuito.
+**Ainda não medido:** os casos de segurança, escopo, contexto e pedidos depois do reforço da regra de prazos; e os casos `val-08` a `val-15` no modelo menor. Isso se deve ao limite diário do plano gratuito.
 
 ### Como interpretar e limites
 
@@ -119,15 +131,16 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 - **Respostas curtas como "37" perdiam o contexto** da conversa, e a busca passou a incluir as últimas mensagens do cliente.
 - **Um caso passou pelo motivo errado**: o pedido foi tratado como "fora das 48 horas" por causa do bug do relógio.
 - **Erros de API contaminavam o resultado**: um caso apareceu como instável só por causa do limite de uso. Hoje eles ficam fora da contagem.
-- **Um caso estável voltou a falhar.** O `politica-07` passou nas 3 repetições e, na regressão com uma execução, o agente esqueceu de citar o prazo de 24 horas. O modelo varia mesmo depois de uma rodada estável, e um único resultado verde não encerra o assunto.
 - **Uma execução única escondeu uma falha.** O `val-08` ("o pedido mais recente chegou atrasado?") passou em uma execução (100% em 11 casos) e falhou nas 3 repetições seguintes: o agente respondeu sobre o pedido mais antigo, provavelmente por assumir que o maior número de pedido é o mais novo.
 - **Um aviso em texto não corrigiu isso.** A primeira correção (avisar, no resultado da ferramenta, que a lista vem do mais recente para o mais antigo) foi validada pelo `val-12` e falhou nos dois casos. A segunda correção foi calcular o `pedido_mais_recente` no código e devolvê-lo pronto. Depois dela, o `val-08`, o `val-12` e o `val-13` (cliente cujo pedido mais antigo tem o maior número) passaram nas 3 repetições. O `val-13` não foi usado para ajustar nada, então confirma que a correção não era específica dos dois primeiros casos.
+- **Um caso estável regrediu, e a correção só no prompt foi parcial.** O `politica-07` passou 3/3 em 5 de dezembro. Depois de mudanças no agente, falhou em uma execução da regressão e depois 0/3 nas repetições: o agente oferecia reembolso ou reenvio, mas não citava o prazo de 24 horas. Reforçar a regra do prompt (citar sempre o prazo, com exemplo) subiu o caso para 1/3, e dois casos de validação escritos antes da correção mostraram o mesmo padrão: `val-14` 3/3 e `val-15` 2/3, este último às vezes listando os pedidos em vez de explicar a política. Ao mesmo tempo, uma regressão de uma execução passou 31/31, incluindo esses três casos: de novo, uma execução única escondeu a instabilidade, e é por isso que as repetições existem.
 
 ## Estrutura
 
 ```
+.github/workflows/       CI: roda o pytest no GitHub Actions
 data/knowledge/          políticas fictícias (.md)
-evals/                   dataset (50 casos), banco e relógio fixos, executor da avaliação
+evals/                   dataset (52 casos), banco e relógio fixos, executor da avaliação
 tests/                   testes automatizados (pytest) com modelo falso
 src/
 ├── clock.py             relógio injetável (fixo na avaliação)
@@ -148,7 +161,7 @@ LICENSE
 
 ## Como rodar
 
-Requer Python 3.10 ou superior e uma chave gratuita do [Groq](https://console.groq.com/keys).
+Requer Python 3.10 ou superior (testado no CI em 3.10, 3.12 e 3.14) e uma chave gratuita do [Groq](https://console.groq.com/keys).
 
 ```powershell
 git clone https://github.com/NicoleHSilva/assistente-delivery-ia.git
@@ -209,7 +222,7 @@ python -m uvicorn src.api.main:app --port 8000     # sobe a API
 
 ## Testes
 
-A suíte (pytest) roda em cerca de 10 segundos e **não chama nenhuma API de verdade**: o modelo de linguagem é trocado por um modelo falso que segue um roteiro de respostas. Isso permite simular situações difíceis de provocar com o modelo real, como "o modelo pediu a ferramenta errada", "devolveu só reticências" ou "a API respondeu 429".
+A suíte (pytest) roda em poucos segundos e **não chama nenhuma API de verdade**: o modelo de linguagem é trocado por um modelo falso que segue um roteiro de respostas. Isso permite simular situações difíceis de provocar com o modelo real, como "o modelo pediu a ferramenta errada", "devolveu só reticências" ou "a API respondeu 429". O mesmo comando roda no GitHub Actions a cada push, em Python 3.10, 3.12 e 3.14.
 
 ```powershell
 pip install -r requirements-dev.txt
@@ -228,7 +241,8 @@ Os testes usam um banco temporário (nunca o `data/` de verdade) e o relógio fi
 
 ## Limitações conhecidas
 
-- **A busca por palavras não entende sinônimos.** A lista de sinônimos é manual. O trecho certo vem em 1º lugar em 83% dos casos e entre os 3 primeiros em 100%, o suficiente porque o agente lê os 3.
+- **A busca por palavras não entende sinônimos.** A lista de sinônimos é manual. O trecho certo vem em 1º lugar em 84% dos casos e entre os 3 primeiros em 100%, o suficiente porque o agente lê os 3.
+- **O agente nem sempre cita o prazo da política** ao responder a um problema (`politica-07` e `val-15` ficaram instáveis). Reforçar a instrução no prompt reduziu o problema, mas não o eliminou.
 - **O agente não consegue informar um novo horário de entrega**, embora a política fictícia peça isso. Ele avisa o cliente e usa o horário previsto original. É uma decisão de produto em aberto.
 - **O modelo varia entre execuções.** Em testes manuais apareceram, ocasionalmente, respostas só com reticências (detectadas e repetidas) e espaços faltando em palavras, que não foram corrigidos por código.
 - **O plano gratuito da API tem limites** (200 mil tokens por dia por modelo) e pode responder com erros temporários (429 ou 503).
@@ -239,10 +253,10 @@ Os testes usam um banco temporário (nunca o `data/` de verdade) e o relógio fi
 
 ## Próximos passos
 
-1. Repetir o `politica-07` três vezes e analisar as falhas do modelo menor.
-2. Coleção do Postman para testar a API, incluindo os casos de segurança.
-3. CI no GitHub Actions (roda o pytest a cada push) e Docker.
-4. Comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
+1. Tentar resolver o prazo omitido no código (por exemplo, destacar os prazos e valores de cada trecho de política para o modelo) e comparar com a regra só no prompt.
+2. Docker, para subir a API com um comando.
+3. Coleção do Postman para testar a API, incluindo os casos de segurança.
+4. Analisar as falhas do modelo menor, comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
 
 ## Licença
 
