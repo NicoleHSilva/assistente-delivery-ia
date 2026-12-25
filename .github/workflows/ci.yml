@@ -56,3 +56,15 @@ jobs:
         run: |
           docker build --target teste -t assistente-testes .
           docker run --rm assistente-testes
+
+      - name: Subir pelo docker compose
+        run: |
+          docker rm -f api || true
+          echo "LLM_API_KEY=chave-falsa-de-ci" > .env
+          docker compose up -d --build api
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8000/saude > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/saude || { docker compose logs api; exit 1; }
+          docker compose down

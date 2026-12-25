@@ -4,7 +4,7 @@
 
 Projeto de portfólio: um assistente de atendimento ao cliente para um serviço de delivery **fictício**. Ele responde dúvidas com base nas políticas da empresa (RAG) e consulta pedidos por meio de ferramentas (*tool calling*), com foco em respostas confiáveis, segurança dos dados do cliente e **qualidade medida por uma avaliação automática**.
 
-> **Status: em desenvolvimento.** O agente, a avaliação, a API, a interface de chat, os testes automatizados e o CI funcionam; falta o Docker.
+> **Status: em desenvolvimento.** O agente, a avaliação, a API, a interface de chat, os testes automatizados, o CI e o Docker funcionam.
 
 ## O que o projeto demonstra
 
@@ -13,6 +13,7 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - **Segurança por design:** um cliente nunca acessa pedidos de outro, e essa verificação é feita no código, não no prompt.
 - **Avaliação automática:** 52 casos, banco e relógio fixos, repetições para medir estabilidade e comparação entre modelos.
 - **Testes automatizados:** 140 testes que não chamam nenhuma API, com um modelo falso que simula pedidos de ferramenta, respostas inválidas e erros 429, rodando no GitHub Actions em Python 3.10, 3.12 e 3.14.
+- **Docker:** a API sobe com `docker compose up`, em um contêiner com usuário comum e sem a chave dentro da imagem; o CI constrói a imagem e testa a API a cada push.
 
 ## Status
 
@@ -25,8 +26,8 @@ Projeto de portfólio: um assistente de atendimento ao cliente para um serviço 
 - [x] Avaliação automática (dataset, repetições, comparação de modelos)
 - [x] API (FastAPI) e interface de chat
 - [x] Testes automatizados (pytest, 140 testes, sem custo de API)
-- [x] CI no GitHub Actions (pytest em Python 3.10, 3.12 e 3.14)
-- [ ] Docker
+- [x] CI no GitHub Actions (pytest em Python 3.10, 3.12 e 3.14, mais um job que constrói a imagem Docker e testa a API)
+- [x] Docker (imagens da API e dos testes, construídas e testadas no CI)
 
 ## Arquitetura
 
@@ -138,7 +139,7 @@ O modelo menor teve 5 casos instáveis e 1 que falhou em todas as repetições, 
 ## Estrutura
 
 ```
-.github/workflows/       CI: roda o pytest no GitHub Actions
+.github/workflows/       CI: pytest em 3 versões do Python e build do Docker
 data/knowledge/          políticas fictícias (.md)
 evals/                   dataset (52 casos), banco e relógio fixos, executor da avaliação
 tests/                   testes automatizados (pytest) com modelo falso
@@ -156,6 +157,9 @@ src/
 requirements.txt
 requirements-dev.txt     dependências de teste (pytest, httpx)
 pytest.ini
+Dockerfile               imagem da API e dos testes (etapas base, teste e api)
+docker-compose.yml       sobe a API (e, com o perfil "testes", o pytest)
+.dockerignore            o que não entra na imagem (o .env, por exemplo)
 LICENSE
 ```
 
@@ -220,6 +224,20 @@ python -m uvicorn src.api.main:app --port 8000     # sobe a API
 | `DELETE /sessoes/{sessao_id}` | Encerra o atendimento e apaga a conversa da memória | 404 sessão inexistente ou expirada |
 | `GET /saude` | Verificação simples de funcionamento | |
 
+## Docker
+
+```powershell
+Copy-Item .env.example .env     # preencha LLM_API_KEY (macOS / Linux: cp .env.example .env)
+docker compose up --build       # API em http://127.0.0.1:8000
+docker compose run --rm testes  # roda o pytest dentro de um contêiner
+```
+
+- A imagem é construída em etapas (`base`, `teste` e `api`) a partir de um único `Dockerfile`, e roda com um usuário comum, não como root.
+- **A chave do modelo nunca entra na imagem.** O `.dockerignore` exclui o `.env`, e a chave chega só em tempo de execução, pelo `env_file` do compose. O CI confere que não há `.env` dentro da imagem.
+- A porta é publicada só em `127.0.0.1`: como o login é simulado, expor a API na rede deixaria qualquer pessoa gastar a cota da sua chave.
+- O banco fictício é recriado a cada início do contêiner, então os pedidos "em andamento" sempre começam recentes (e os chamados abertos somem a cada reinício).
+- O job `docker` do CI constrói a imagem, sobe o contêiner, confere `/saude`, a página e a criação de sessão, sobe também pelo `docker compose` e roda os testes dentro de um contêiner. Ele não chama o modelo de linguagem.
+
 ## Testes
 
 A suíte (pytest) roda em poucos segundos e **não chama nenhuma API de verdade**: o modelo de linguagem é trocado por um modelo falso que segue um roteiro de respostas. Isso permite simular situações difíceis de provocar com o modelo real, como "o modelo pediu a ferramenta errada", "devolveu só reticências" ou "a API respondeu 429". O mesmo comando roda no GitHub Actions a cada push, em Python 3.10, 3.12 e 3.14.
@@ -254,9 +272,8 @@ Os testes usam um banco temporário (nunca o `data/` de verdade) e o relógio fi
 ## Próximos passos
 
 1. Tentar resolver o prazo omitido no código (por exemplo, destacar os prazos e valores de cada trecho de política para o modelo) e comparar com a regra só no prompt.
-2. Docker, para subir a API com um comando.
-3. Coleção do Postman para testar a API, incluindo os casos de segurança.
-4. Analisar as falhas do modelo menor, comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
+2. Coleção do Postman para testar a API, incluindo os casos de segurança.
+3. Analisar as falhas do modelo menor, comparar a busca BM25 com embeddings e avaliar um segundo modelo como juiz das respostas.
 
 ## Licença
 
