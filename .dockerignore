@@ -1,0 +1,14 @@
+# Nada disto deve entrar na imagem (principalmente a chave do .env)
+.git
+.github
+.venv
+.vscode
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+data/delivery.db
+data/eval.db
+evals/resultados/
+README.md

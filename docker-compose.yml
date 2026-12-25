@@ -1,0 +1,19 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    image: assistente-delivery-ia
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # Só a sua máquina acessa: a API gasta a cota da sua chave do Groq
+      - "127.0.0.1:8000:8000"
+
+  testes:
+    build:
+      context: .
+      target: teste
+    image: assistente-testes
+    profiles: ["testes"]

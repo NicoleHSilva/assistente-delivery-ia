@@ -25,3 +25,34 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Rodar os testes
         run: python -m pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir a imagem da API
+        run: docker build --target api -t assistente-delivery-ia .
+
+      - name: Conferir que nenhum segredo entrou na imagem
+        run: docker run --rm assistente-delivery-ia sh -c 'test ! -e /app/.env && echo "sem .env na imagem"'
+
+      - name: Subir o contêiner e conferir a API
+        run: |
+          docker run -d --name api -p 8000:8000 -e LLM_API_KEY=chave-falsa-de-ci assistente-delivery-ia
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8000/saude > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/saude || { docker logs api; exit 1; }
+          curl -fsS -o /dev/null http://127.0.0.1:8000/
+          curl -fsS -X POST -H "Content-Type: application/json" -d '{"cliente_id": 2}' http://127.0.0.1:8000/sessoes
+
+      - name: Mostrar os logs do contêiner
+        if: always()
+        run: docker logs api || true
+
+      - name: Rodar os testes dentro de um contêiner
+        run: |
+          docker build --target teste -t assistente-testes .
+          docker run --rm assistente-testes
